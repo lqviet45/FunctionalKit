@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>FunctionalKit.EntityFrameworkCore</PackageId>
+    <Description>Entity Framework Core integration for FunctionalKit: Optional-returning repositories, unit of work and one-line DbContext registration from connection strings.</Description>
+    <PackageTags>functional;efcore;entityframework;repository;unitofwork;dotnet</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FunctionalKit\FunctionalKit.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>FunctionalKit</PackageId>
+    <Description>Functional programming primitives for .NET 10: Optional, Result, Either, Validation, Railway and Pipe. No dependencies.</Description>
+    <PackageTags>functional;optional;result;either;validation;railway;dotnet</PackageTags>
+  </PropertyGroup>
+
+</Project>

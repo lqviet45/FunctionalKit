@@ -1,0 +1,32 @@
+# Build and test on every push and pull request.
+name: CI
+
+on:
+  push:
+    branches: [ main, dev ]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore FunctionalKit.sln
+
+      - name: Build
+        run: dotnet build FunctionalKit.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test FunctionalKit.sln --configuration Release --no-build
+
+      - name: Pack (check only)
+        run: dotnet pack FunctionalKit.sln --configuration Release --no-build --output ./packages
