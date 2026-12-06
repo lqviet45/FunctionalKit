@@ -20,6 +20,7 @@ public interface ICacheable
 /// Caches responses of <see cref="ICacheable"/> queries through <see cref="HybridCache"/>.
 /// Uses memory only by default; when an <c>IDistributedCache</c> such as Redis is registered,
 /// HybridCache uses it as a second level automatically, with no code change.
+/// Failed responses (see <see cref="CachePolicy{T}"/>) are returned but never stored.
 /// </summary>
 public class QueryCachingBehavior<TQuery, TResponse> : IQueryPipelineBehavior<TQuery, TResponse>
     where TQuery : IQuery<TResponse>, ICacheable
@@ -39,11 +40,31 @@ public class QueryCachingBehavior<TQuery, TResponse> : IQueryPipelineBehavior<TQ
             LocalCacheExpiration = query.CacheDuration
         };
 
-        return await _cache.GetOrCreateAsync(
-            query.CacheKey,
-            next,
-            static async (factory, _) => await factory().ConfigureAwait(false),
-            options,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await _cache.GetOrCreateAsync(
+                query.CacheKey,
+                next,
+                static async (factory, _) =>
+                {
+                    var response = await factory().ConfigureAwait(false);
+                    // HybridCache stores whatever the factory returns, and stores nothing when it throws.
+                    // Throwing is the only way to hand a failure back without caching it.
+                    if (!CachePolicy<TResponse>.ShouldCache(response))
+                        throw new UncacheableResponseException(response);
+                    return response;
+                },
+                options,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (UncacheableResponseException ex)
+        {
+            return ex.Response;
+        }
+    }
+
+    private sealed class UncacheableResponseException(TResponse response) : Exception
+    {
+        public TResponse Response { get; } = response;
     }
 }
