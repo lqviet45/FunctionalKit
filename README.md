@@ -29,8 +29,23 @@ A **functional programming toolkit** for .NET 10, split into small NuGet package
 | `FunctionalKit.Queue` | `IMessageBus` + `IMessageConsumer<T>` with an in-process queue | Hosting abstractions |
 | `FunctionalKit.Queue.RabbitMQ` | RabbitMQ transport for the same `IMessageBus` | Queue, RabbitMQ.Client |
 | `FunctionalKit.Hosting` | **Zero-config** `builder.AddFunctionalKit()` that wires all of the above by convention | Messaging, Redis, Queue, RabbitMQ |
+| `FunctionalKit.Templates` | `dotnet new functionalkit-api`: a ready-to-run API with Postgres, Redis, RabbitMQ and docker-compose | template package |
 
 Every package shares one version number (currently **10.0.0**, for .NET 10).
+
+## 🧱 New project in one command
+
+```bash
+dotnet new install FunctionalKit.Templates
+dotnet new functionalkit-api -n MyShop.Api
+cd MyShop.Api
+docker compose up -d   # Postgres, Redis, RabbitMQ
+dotnet run             # http://localhost:5080
+```
+
+The generated API already calls `AddFunctionalKit()`, has an EF Core `DbContext` on Postgres, a cached query,
+a validated command and a RabbitMQ consumer. Its only configuration is three connection strings in
+`appsettings.Development.json`. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.0.0`.
 
 ## ⚡ Quick Start (zero config)
 
@@ -704,6 +719,22 @@ public static class ServiceRegistration
 ✅ **Unit of Work** - Proper transaction handling  
 ✅ **Multi-Context Support** - Work with multiple databases easily  
 ✅ **EF Core Integration** - Seamless Entity Framework Core integration
+
+## 🛠️ Building and releasing
+
+```bash
+dotnet test tests/FunctionalKit.Tests              # unit tests
+dotnet test tests/FunctionalKit.IntegrationTests   # real Redis + RabbitMQ via Testcontainers (needs Docker)
+```
+
+Integration tests pull `redis:7-alpine` and `rabbitmq:4-alpine`; set `FK_TEST_REDIS_IMAGE` /
+`FK_TEST_RABBITMQ_IMAGE` to use other images or a registry mirror.
+
+The `CI/CD` workflow runs **only when a pull request is merged into `main`** (no runs on pull requests or other branches).
+It builds, runs both test suites, packs every package, builds a project from the template, then publishes to nuget.org.
+To release, bump `<Version>` in `Directory.Build.props` and the template's `FunctionalKitVersion` default
+(the build fails if they differ). A merge without a version bump publishes nothing. Publishing needs the
+repository secret `NUGET_API_KEY`.
 
 ## 📚 Documentation & Resources
 
