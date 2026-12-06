@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FunctionalKit\FunctionalKit.csproj" />
+    <ProjectReference Include="..\..\src\FunctionalKit.Messaging\FunctionalKit.Messaging.csproj" />
+    <ProjectReference Include="..\..\src\FunctionalKit.EntityFrameworkCore\FunctionalKit.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\src\FunctionalKit.AspNetCore\FunctionalKit.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\FunctionalKit.Hosting\FunctionalKit.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

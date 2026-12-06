@@ -1,25 +1,38 @@
-﻿# Getting Started with FunctionalKit
+# Getting Started with FunctionalKit
 
 Quick start guide to begin using FunctionalKit in your .NET applications.
 
 ## Installation
 
-### Package Manager Console
-```bash
-Install-Package FunctionalKit
-```
+FunctionalKit 10 targets .NET 10 and ships as several packages. Pick what you need:
 
-### .NET CLI
 ```bash
-dotnet add package FunctionalKit
-```
+# Zero-config setup: messaging, behaviors, cache (Redis when configured), queue (RabbitMQ when configured)
+dotnet add package FunctionalKit.Hosting
+dotnet add package FunctionalKit.AspNetCore          # web APIs: Result/Optional -> HTTP, ProblemDetails
 
-### PackageReference
-```xml
-<PackageReference Include="FunctionalKit" Version="8.0.0" />
+# Or individual pieces
+dotnet add package FunctionalKit                     # Optional, Result, Either, Validation (no dependencies)
+dotnet add package FunctionalKit.Messaging           # CQRS messenger and pipeline behaviors
+dotnet add package FunctionalKit.EntityFrameworkCore # repositories and unit of work
 ```
 
 ## Basic Setup
+
+### Zero-config Setup (Program.cs)
+```csharp
+using FunctionalKit.Extensions;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Finds handlers and consumers in this project, turns on logging, validation and caching,
+// and uses Redis / RabbitMQ automatically when ConnectionStrings:Redis / :RabbitMQ are set.
+builder.AddFunctionalKit();
+builder.Services.AddFunctionalKitAspNetCore();
+
+var app = builder.Build();
+app.UseFunctionalKit();
+```
 
 ### Minimal API Setup (Program.cs)
 ```csharp

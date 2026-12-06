@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>FunctionalKit.Hosting</PackageId>
+    <Description>Zero-config entry point for FunctionalKit: one AddFunctionalKit() call wires messaging, behaviors, caching (Redis when configured) and queues (RabbitMQ when configured) from conventions.</Description>
+    <PackageTags>functional;hosting;zeroconfig;cqrs;redis;rabbitmq;dotnet</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FunctionalKit.Messaging\FunctionalKit.Messaging.csproj" />
+    <ProjectReference Include="..\FunctionalKit.Redis\FunctionalKit.Redis.csproj" />
+    <ProjectReference Include="..\FunctionalKit.Queue\FunctionalKit.Queue.csproj" />
+    <ProjectReference Include="..\FunctionalKit.Queue.RabbitMQ\FunctionalKit.Queue.RabbitMQ.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+  </ItemGroup>
+
+</Project>

@@ -3,63 +3,144 @@
 [![NuGet Version](https://img.shields.io/nuget/v/FunctionalKit?style=flat-square&color=blue)](https://www.nuget.org/packages/FunctionalKit/)
 [![NuGet Downloads](https://img.shields.io/nuget/dt/FunctionalKit?style=flat-square&color=green)](https://www.nuget.org/packages/FunctionalKit/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=flat-square)](https://opensource.org/licenses/Apache-2.0)
-[![.NET](https://img.shields.io/badge/.NET-8.0+-purple.svg?style=flat-square)](https://dotnet.microsoft.com/download)
+[![.NET](https://img.shields.io/badge/.NET-10.0-purple.svg?style=flat-square)](https://dotnet.microsoft.com/download)
 [![Build Status](https://img.shields.io/github/actions/workflow/status/lqviet45/FunctionalKit/ci.yml?branch=main&style=flat-square)](https://github.com/lqviet45/FunctionalKit/actions)
 
-A comprehensive **functional programming library** for .NET 8+ that brings the power of functional patterns to C#. FunctionalKit provides robust implementations of **Optional**, **Result**, **Either** patterns, along with a powerful **messaging system** that serves as an excellent alternative to MediatR.
+A **functional programming toolkit** for .NET 10, split into small NuGet packages so you only install what you use. The core gives you **Optional**, **Result**, **Either** and **Validation** with no dependencies at all. On top of it sit a CQRS **messaging** pipeline, **EF Core** repositories, **ASP.NET Core** result mapping, and a **zero-config** host setup that wires cache, Redis and queues from conventions instead of pages of appsettings.
 
 ## 🚀 Why Choose FunctionalKit?
 
-✨ **Zero Learning Curve** - Familiar patterns from Java, Rust, and F#  
-🛡️ **Type Safety** - Eliminate null reference exceptions forever  
-⚡ **Performance First** - Optimized readonly structs with minimal allocations  
+✨ **Zero config to start** - `builder.AddFunctionalKit()` and you have messaging, validation, caching and a queue  
+🔌 **Turns on infrastructure by connection string** - add `ConnectionStrings:Redis` or `ConnectionStrings:RabbitMQ` and it is used, no code change  
+🪶 **Pay for what you use** - the core package has zero dependencies; EF Core, Redis and RabbitMQ live in their own packages  
+🛡️ **Type Safety** - Eliminate null reference exceptions with Optional and Result  
 🚄 **Railway Programming** - Chain operations elegantly with built-in failure handling  
-📨 **Clean CQRS** - Professional messaging system with pipeline behaviors  
-🔥 **Production Ready** - Circuit breaker, retry logic, comprehensive monitoring  
-🧰 **Rich Ecosystem** - 100+ extension methods and utilities  
-📊 **Enterprise Features** - Caching, validation, performance monitoring, and more
+📨 **Clean CQRS** - Messaging with pipeline behaviors (logging, validation, caching, retry, circuit breaker)
 
-## 📦 Quick Start
+## 📦 Packages
 
-### Installation
+| Package | What it gives you | Depends on |
+|---|---|---|
+| `FunctionalKit` | Optional, Result, Either, Validation, Railway, Pipe, extensions, JSON converters | nothing |
+| `FunctionalKit.Messaging` | `IMessenger`, queries, commands, notifications, pipeline behaviors | Core, DI/Logging abstractions, HybridCache |
+| `FunctionalKit.EntityFrameworkCore` | Optional-returning repositories, unit of work, `AddFunctionalKitDbContext<T>()` | Core, EF Core 10 |
+| `FunctionalKit.AspNetCore` | `Result`/`Optional`/`Validation` → HTTP results, ProblemDetails for validation errors | Core, Messaging, ASP.NET Core |
+| `FunctionalKit.Redis` | Redis as the shared second-level cache | StackExchange Redis cache |
+| `FunctionalKit.Queue` | `IMessageBus` + `IMessageConsumer<T>` with an in-process queue | Hosting abstractions |
+| `FunctionalKit.Queue.RabbitMQ` | RabbitMQ transport for the same `IMessageBus` | Queue, RabbitMQ.Client |
+| `FunctionalKit.Hosting` | **Zero-config** `builder.AddFunctionalKit()` that wires all of the above by convention | Messaging, Redis, Queue, RabbitMQ |
+
+Every package shares one version number (currently **10.0.0**, for .NET 10).
+
+## ⚡ Quick Start (zero config)
+
 ```bash
-# Package Manager Console
-Install-Package FunctionalKit
-
-# .NET CLI
-dotnet add package FunctionalKit
-
-# PackageReference
-<PackageReference Include="FunctionalKit" Version="8.0.0" />
+dotnet add package FunctionalKit.Hosting
+dotnet add package FunctionalKit.AspNetCore   # for web APIs
 ```
 
-### Basic Setup
 ```csharp
-// Program.cs - Minimal setup
+using FunctionalKit.AspNetCore;
 using FunctionalKit.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 🔥 One line to get started!
-builder.Services.AddFunctionalKit(Assembly.GetExecutingAssembly());
+builder.AddFunctionalKit();                       // messaging + behaviors + cache + queue
+builder.Services.AddFunctionalKitAspNetCore();   // ProblemDetails for validation errors
 
 var app = builder.Build();
+app.UseFunctionalKit();
+
+app.MapGet("/users/{id}", async (int id, IMessenger messenger) =>
+    (await messenger.QueryAsync(new GetUser(id))).ToHttpResult());
+
+app.Run();
 ```
 
-### Production Setup
+That is the whole setup. Handlers, notification handlers, custom behaviors and queue consumers are found in your project automatically. With **no configuration at all** you get:
+
+| Feature | Default | How to switch it on/up |
+|---|---|---|
+| Logging, validation, slow-query warnings | on | `FunctionalKit:Behaviors` section |
+| Query caching (`ICacheable`) | in memory | add `ConnectionStrings:Redis` → memory + Redis |
+| Queue (`IMessageBus`) | in-process | add `ConnectionStrings:RabbitMQ` → RabbitMQ |
+| Retry, circuit breaker | off | `FunctionalKit:Behaviors:EnableRetry = true` |
+| Database | - | `builder.AddFunctionalKitDbContext<AppDb>((o, cs) => o.UseNpgsql(cs))` reads `ConnectionStrings:Default` |
+
+At startup FunctionalKit logs what it chose, for example `FunctionalKit ready: cache=memory + redis, queue=rabbitmq`.
+
+### Turning on infrastructure is just connection strings
+
+```json
+{
+  "ConnectionStrings": {
+    "Default": "Host=localhost;Database=app;Username=app;Password=app",
+    "Redis": "localhost:6379",
+    "RabbitMQ": "amqp://guest:guest@localhost:5672"
+  }
+}
+```
+
+Environment variables work the same way (`ConnectionStrings__Redis=...`), which suits Docker and Kubernetes. Remove a line and FunctionalKit falls back to the in-memory version.
+
+### Optional overrides
+
+Everything has a default, so this section is only for when you want something different:
+
+```json
+{
+  "FunctionalKit": {
+    "Behaviors": {
+      "EnableRetry": true,
+      "MaxRetries": 3,
+      "EnableCircuitBreaker": true,
+      "SlowQueryThresholdMs": 1000
+    },
+    "Queue": { "MaxRetries": 5, "MaxConcurrency": 4 },
+    "EnableQueue": true,
+    "UseRedisWhenConfigured": true,
+    "UseRabbitMqWhenConfigured": true
+  }
+}
+```
+
+or in code: `builder.AddFunctionalKit(o => o.Behaviors.EnableRetry = true);`
+
+### Using only some packages
+
+Each package also works alone. For example, just the functional types:
+
+```bash
+dotnet add package FunctionalKit
+```
+
+Or messaging without the hosting conventions:
+
 ```csharp
-// Program.cs - Full production configuration
 builder.Services.AddFunctionalKit(options =>
 {
-    options.EnableLogging = true;                    // 📝 Automatic request/response logging
-    options.EnableValidation = true;                // ✅ Automatic validation
-    options.EnablePerformanceMonitoring = true;     // 📊 Performance tracking
-    options.EnableCaching = true;                   // ⚡ Query result caching
-    options.EnableRetry = true;                     // 🔄 Automatic retry logic
-    options.SlowQueryThresholdMs = 1000;            // 🐌 Slow query detection
-    options.MaxRetries = 3;                         // 🔁 Retry attempts
-}, Assembly.GetExecutingAssembly());
+    options.EnableLogging = true;
+    options.EnableValidation = true;
+    options.EnableCaching = true;
+    options.EnableRetry = true;
+}, typeof(Program).Assembly);
 ```
+
+### Queue in two classes
+
+```csharp
+public record OrderPlaced(int OrderId);
+
+public class SendReceipt(IEmailSender email) : IMessageConsumer<OrderPlaced>
+{
+    public Task ConsumeAsync(OrderPlaced message, CancellationToken ct) => email.SendReceiptAsync(message.OrderId, ct);
+}
+
+// anywhere:
+await bus.PublishAsync(new OrderPlaced(42));
+```
+
+Failed consumers are retried (`FunctionalKit:Queue:MaxRetries`). With RabbitMQ, each message type gets a durable queue named after the type, or `[QueueName("orders")]`.
 
 ## 🎯 Core Patterns
 
@@ -391,11 +472,21 @@ var weather = await GetWeatherAsync("New York")
 FunctionalKit includes powerful repository patterns and Entity Framework Core integration:
 
 ### **🔧 Simple Repository Setup**
-```csharp
-// Program.cs - Enable repository support
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(connectionString));
+```bash
+dotnet add package FunctionalKit.EntityFrameworkCore
+dotnet add package Microsoft.EntityFrameworkCore.SqlServer   # or Npgsql, Sqlite, ...
+```
 
+```csharp
+// Program.cs - one line: DbContext + unit of work + repository factory.
+// The connection string is found by convention: ConnectionStrings:AppDb, :App, :Default or :DefaultConnection.
+builder.AddFunctionalKitDbContext<AppDbContext>((options, cs) => options.UseSqlServer(cs));
+```
+
+The manual way still works:
+
+```csharp
+builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddFunctionalKitRepositories();
 builder.Services.AddUnitOfWork<AppDbContext>();
 ```
@@ -624,6 +715,26 @@ public static class ServiceRegistration
 
 ## 🔄 Migration Guide
 
+### **From FunctionalKit 8.x to 10.0**
+
+10.0 targets .NET 10 and splits the single package into several. Namespaces did not change, so in most projects you only add package references:
+
+| You used | Add package |
+|---|---|
+| `Optional`, `Result`, `Either`, `Validation`, extensions | `FunctionalKit` (as before) |
+| `IMessenger`, handlers, behaviors, `AddFunctionalKit(...)` | `FunctionalKit.Messaging` |
+| `IRepository`, `IUnitOfWork`, `AddUnitOfWork`, `GetPagedAsync` | `FunctionalKit.EntityFrameworkCore` |
+
+Behavior changes worth knowing:
+
+- Pipeline behaviors now run for the request's real type. Before, behaviors with extra constraints (validation, caching, circuit breaker) were silently skipped; now they run as documented.
+- Handler exceptions reach the caller unwrapped (no more `PipelineBehaviorException` around them). Notification handler failures are still wrapped.
+- `Messenger` runs behaviors itself; `PipelineMessenger` is kept but marked obsolete.
+- Query caching uses `HybridCache` instead of `IMemoryCache`, so Redis can be added without code changes. `Result` and `Optional` now serialize to JSON.
+- `IUnitOfWork.Dispose()` no longer disposes the `DbContext`, which belongs to the DI scope. `SaveChangesAsync` and `GetPagedAsync` take a `CancellationToken`.
+- `QueryPerformanceBehavior`, `QueryRetryBehavior` and `QueryCircuitBreakerBehavior` read their settings from `BehaviorOptions`; enabling performance monitoring or retry no longer fails at startup.
+- `ValidationException.Errors` lists each error separately.
+
 ### **From Traditional Null Handling**
 ```csharp
 // Before: Unsafe and verbose
@@ -723,13 +834,17 @@ public class ProductionOrderService
 We welcome contributions! Whether it's bug fixes, new features, or documentation improvements.
 
 ### Development Setup
+Requires the .NET 10 SDK.
+
 ```bash
 git clone https://github.com/lqviet45/FunctionalKit.git
 cd FunctionalKit
-dotnet restore
 dotnet build
 dotnet test
+dotnet run --project samples/FunctionalKit.Sample.Api
 ```
+
+Layout: `src/` has one folder per NuGet package, `tests/` the test suite, `samples/` a zero-config web API. Package versions live in `Directory.Packages.props`, the shared version and metadata in `Directory.Build.props`.
 
 ### Ways to Contribute
 - 🐛 **Bug Reports** - Found an issue? Let us know!
