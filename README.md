@@ -733,8 +733,9 @@ Integration tests pull `redis:7-alpine` and `rabbitmq:4-alpine`; set `FK_TEST_RE
 The `CI/CD` workflow runs **only when a pull request is merged into `main`** (no runs on pull requests or other branches).
 It builds, runs both test suites, packs every package, builds a project from the template, then publishes to nuget.org.
 To release, bump `<Version>` in `Directory.Build.props` and the template's `FunctionalKitVersion` default
-(the build fails if they differ). A merge without a version bump publishes nothing. Publishing needs the
-repository secret `NUGET_API_KEY`.
+(the build fails if they differ). A merge without a version bump publishes nothing. Publishing uses NuGet Trusted Publishing
+(no stored API key): it needs a Trusted Publishing policy on nuget.org for this repository and workflow `ci-cd.yml`,
+and the repository variable `NUGET_USER` set to the nuget.org user name.
 
 ## 📚 Documentation & Resources
 
