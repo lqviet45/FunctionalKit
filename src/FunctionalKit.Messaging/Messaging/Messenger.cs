@@ -79,7 +79,7 @@ public class Messenger : IMessenger
                 pipeline = () => behavior.HandleAsync(query, next, cancellationToken);
             }
 
-            return pipeline();
+            return MessagingDiagnostics.Trace("query", typeof(TQuery), pipeline);
         }
     }
 
@@ -99,8 +99,11 @@ public class Messenger : IMessenger
                 pipeline = () => behavior.HandleAsync(command, next, cancellationToken);
             }
 
-            await pipeline().ConfigureAwait(false);
-            return Unit.Value;
+            return await MessagingDiagnostics.Trace("command", typeof(TCommand), async () =>
+            {
+                await pipeline().ConfigureAwait(false);
+                return Unit.Value;
+            }).ConfigureAwait(false);
         }
     }
 
@@ -120,7 +123,7 @@ public class Messenger : IMessenger
                 pipeline = () => behavior.HandleAsync(command, next, cancellationToken);
             }
 
-            return pipeline();
+            return MessagingDiagnostics.Trace("command", typeof(TCommand), pipeline);
         }
     }
 
@@ -139,6 +142,16 @@ public class Messenger : IMessenger
             if (handlers.Count == 0)
                 return;
 
+            await MessagingDiagnostics.Trace("notification", typeof(TNotification), async () =>
+            {
+                await RunHandlersAsync(typed, handlers, cancellationToken).ConfigureAwait(false);
+                return Unit.Value;
+            }).ConfigureAwait(false);
+        }
+
+        private static async Task RunHandlersAsync(TNotification typed, List<INotificationHandler<TNotification>> handlers,
+            CancellationToken cancellationToken)
+        {
             var tasks = handlers.Select(async handler =>
             {
                 try

@@ -1,5 +1,6 @@
 using FunctionalKit.Data;
 using FunctionalKit.Data.Abstraction;
+using FunctionalKit.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +40,8 @@ public static class FunctionalKitEntityFrameworkExtensions
     /// <c>ConnectionStrings:{ContextName}</c>, <c>ConnectionStrings:{ContextName without "Context"/"DbContext"}</c>,
     /// <c>ConnectionStrings:Default</c>, <c>ConnectionStrings:DefaultConnection</c>, <c>ConnectionStrings:Database</c>.
     /// Environment variables such as <c>ConnectionStrings__Default</c> work as usual.
+    /// A health check for the database is registered too (turn it off with <c>FunctionalKit:HealthChecks:Enabled=false</c>),
+    /// and a missing connection string throws a <see cref="FunctionalKitConfigurationException"/> that says where to add one.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">Application configuration.</param>
@@ -58,6 +61,7 @@ public static class FunctionalKitEntityFrameworkExtensions
         services.AddDbContext<TContext>(options => useProvider(options, connectionString));
         services.AddUnitOfWork<TContext>();
         services.AddFunctionalKitRepositories();
+        AddHealthCheck<TContext>(services, configuration);
         return services;
     }
 
@@ -89,11 +93,35 @@ public static class FunctionalKitEntityFrameworkExtensions
                 return value;
         }
 
-        throw new InvalidOperationException(
-            $"No connection string found for {typeof(TContext).Name}. Add one of these to appsettings.json " +
-            $"under \"ConnectionStrings\" (or as an environment variable ConnectionStrings__<name>): " +
-            string.Join(", ", candidates) + ".");
+        var suggested = string.IsNullOrWhiteSpace(connectionName) ? "Default" : connectionName;
+        throw new FunctionalKitConfigurationException(
+        [
+            $"No connection string found for {typeof(TContext).Name}. Looked for: " +
+            string.Join(", ", candidates.Select(name => "ConnectionStrings:" + name)) + ".\n" +
+            "Fix: add one to appsettings.json (or appsettings.Development.json), for example for PostgreSQL:\n" +
+            $"  \"ConnectionStrings\": {{ \"{suggested}\": \"Host=localhost;Port=5432;Database=app;Username=postgres;Password=postgres\" }}\n" +
+            $"or set the environment variable ConnectionStrings__{suggested}=<connection string>.\n" +
+            "No database running locally? docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine"
+        ]);
     }
+
+    /// <summary>
+    /// Adds a health check that opens a connection to the database, named after the context and tagged
+    /// "ready" and "database". Skipped when <c>FunctionalKit:HealthChecks:Enabled</c> is false.
+    /// </summary>
+    private static void AddHealthCheck<TContext>(IServiceCollection services, IConfiguration configuration)
+        where TContext : DbContext
+    {
+        if (string.Equals(configuration["FunctionalKit:HealthChecks:Enabled"], "false", StringComparison.OrdinalIgnoreCase))
+            return;
+        if (services.Any(d => d.ServiceType == typeof(HealthCheckMarker<TContext>)))
+            return;
+
+        services.AddSingleton<HealthCheckMarker<TContext>>();
+        services.AddHealthChecks().AddDbContextCheck<TContext>(typeof(TContext).Name, tags: ["ready", "database"]);
+    }
+
+    private sealed class HealthCheckMarker<TContext>;
 
     private static IEnumerable<string> ConnectionStringNames(string contextName, string? connectionName)
     {
