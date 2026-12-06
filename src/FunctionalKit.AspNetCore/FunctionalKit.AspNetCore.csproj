@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>FunctionalKit.AspNetCore</PackageId>
-    <Description>ASP.NET Core integration for FunctionalKit: map Result, Optional and Validation to HTTP results and ProblemDetails, and turn FunctionalKit exceptions into proper status codes.</Description>
+    <Description>ASP.NET Core integration for FunctionalKit: map Result, Optional and Validation to HTTP results and ProblemDetails, turn FunctionalKit exceptions into proper status codes, serve health checks and trace requests with OpenTelemetry.</Description>
     <PackageTags>functional;aspnetcore;minimalapi;problemdetails;result;dotnet</PackageTags>
   </PropertyGroup>
 
@@ -13,6 +13,10 @@
   <ItemGroup>
     <ProjectReference Include="..\FunctionalKit\FunctionalKit.csproj" />
     <ProjectReference Include="..\FunctionalKit.Messaging\FunctionalKit.Messaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
   </ItemGroup>
 
 </Project>

@@ -1,5 +1,5 @@
 # Local infrastructure for FunctionalKitApi. Start it with:  docker compose up -d
-# The connection strings in appsettings.Development.json point at these ports.
+# The connection strings and OTLP endpoint in appsettings.Development.json point at these ports.
 name: functionalkitapi
 
 services:
@@ -39,6 +39,16 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  # Traces, metrics and logs from the API: http://localhost:18888
+  # The API sends them here through OTEL_EXPORTER_OTLP_ENDPOINT in appsettings.Development.json.
+  dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13
+    environment:
+      ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - "18888:18888" # dashboard UI
+      - "4317:18889"  # OTLP over gRPC
 
 volumes:
   postgres-data:

@@ -31,7 +31,7 @@ A **functional programming toolkit** for .NET 10, split into small NuGet package
 | `FunctionalKit.Hosting` | **Zero-config** `builder.AddFunctionalKit()` that wires all of the above by convention | Messaging, Redis, Queue, RabbitMQ |
 | `FunctionalKit.Templates` | `dotnet new functionalkit-api`: a ready-to-run API with Postgres, Redis, RabbitMQ and docker-compose | template package |
 
-Every package shares one version number (currently **10.0.1**, for .NET 10).
+Every package shares one version number (currently **10.1.1**, for .NET 10).
 
 ## 🧱 New project in one command
 
@@ -39,13 +39,13 @@ Every package shares one version number (currently **10.0.1**, for .NET 10).
 dotnet new install FunctionalKit.Templates
 dotnet new functionalkit-api -n MyShop.Api
 cd MyShop.Api
-docker compose up -d   # Postgres, Redis, RabbitMQ
+docker compose up -d   # Postgres, Redis, RabbitMQ, telemetry dashboard
 dotnet run             # http://localhost:5080
 ```
 
 The generated API already calls `AddFunctionalKit()`, has an EF Core `DbContext` on Postgres, a cached query,
 a validated command and a RabbitMQ consumer. Its only configuration is three connection strings in
-`appsettings.Development.json`. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.0.1`.
+`appsettings.Development.json`. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.1.1`.
 
 ## ⚡ Quick Start (zero config)
 
@@ -81,8 +81,70 @@ That is the whole setup. Handlers, notification handlers, custom behaviors and q
 | Queue (`IMessageBus`) | in-process | add `ConnectionStrings:RabbitMQ` → RabbitMQ |
 | Retry, circuit breaker | off | `FunctionalKit:Behaviors:EnableRetry = true` |
 | Database | - | `builder.AddFunctionalKitDbContext<AppDb>((o, cs) => o.UseNpgsql(cs))` reads `ConnectionStrings:Default` |
+| Health checks | on: one per database, Redis and RabbitMQ in use | served by `app.UseFunctionalKit()` at `/health`, `/health/ready`, `/health/live` |
+| OpenTelemetry traces, metrics, logs | collected | set `OTEL_EXPORTER_OTLP_ENDPOINT` → exported over OTLP |
+| Configuration check | on | a typo or bad value stops startup with a fix-it message |
 
-At startup FunctionalKit logs what it chose, for example `FunctionalKit ready: cache=memory + redis, queue=rabbitmq`.
+At startup FunctionalKit logs what it chose, for example
+`FunctionalKit ready: cache=memory + redis, queue=rabbitmq, health checks=redis, rabbitmq, telemetry=otlp http://localhost:4317`.
+
+### Mistakes fail fast, with the fix in the message
+
+`AddFunctionalKit()` checks its configuration before the app starts. A typo in the `FunctionalKit` section
+(which .NET would otherwise ignore silently), a value of the wrong type, a malformed Redis or RabbitMQ
+connection string or an invalid OTLP endpoint all stop startup with one message that lists every problem:
+
+```text
+FunctionalKit found 2 configuration problems:
+
+1. FunctionalKit:Behaviours is not a FunctionalKit setting, so it would be ignored.
+   Did you mean FunctionalKit:Behaviors?
+
+2. ConnectionStrings:RabbitMQ = "localhost:5672" is not a valid RabbitMQ connection string: it must be an amqp:// or amqps:// URI.
+   Fix: set it in appsettings.json (or appsettings.Development.json):
+     "ConnectionStrings": { "RabbitMQ": "amqp://guest:guest@localhost:5672" }
+   or as an environment variable: ConnectionStrings__RabbitMQ=amqp://guest:guest@localhost:5672
+   No server running locally? docker run -d -p 5672:5672 -p 15672:15672 rabbitmq:4-management-alpine
+```
+
+Passwords are masked in these messages. A missing database connection string is reported the same way by
+`AddFunctionalKitDbContext`. Redis and RabbitMQ are optional, so a missing one falls back to memory; to make one
+mandatory (in production, say) set `FunctionalKit:RequireRedis` or `FunctionalKit:RequireRabbitMq` to `true`.
+In Production, an in-process queue also logs a warning at startup.
+
+### Health checks
+
+`AddFunctionalKit()` registers a check for Redis and RabbitMQ when it uses them, and `AddFunctionalKitDbContext`
+one for the database. `app.UseFunctionalKit()` serves them as JSON:
+
+| Endpoint | Runs | Use for |
+|---|---|---|
+| `/health/live` | no checks: the process is up | Kubernetes liveness probe |
+| `/health/ready` | checks tagged `ready` (database, Redis, RabbitMQ) | readiness probe, load balancer |
+| `/health` | every check, yours included | people |
+
+Add your own with `builder.Services.AddHealthChecks().AddCheck(...)`. Change the base path with
+`FunctionalKit:HealthChecks:Path`, turn everything off with `FunctionalKit:HealthChecks:Enabled=false`.
+
+### OpenTelemetry
+
+Traces, metrics and logs are collected for incoming requests (with `AddFunctionalKitAspNetCore()`), HttpClient,
+the .NET runtime, EF Core and Npgsql metrics, RabbitMQ, and FunctionalKit itself: each query, command, notification
+and consumed message gets a span (`query GetUser`, `consume OrderPlaced`). Health check requests are not traced.
+
+Export starts as soon as an OTLP endpoint is set, which is what Aspire, Grafana, Jaeger, Honeycomb, Datadog
+and most collectors accept:
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
+OTEL_SERVICE_NAME=orders-api   # optional, defaults to the application name
+```
+
+The standard `OTEL_*` variables all apply (`OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_HEADERS`,
+`OTEL_SDK_DISABLED`...). A local dashboard: `docker run -d -p 18888:18888 -p 4317:18889 mcr.microsoft.com/dotnet/aspire-dashboard:13`.
+Turn it off with `FunctionalKit:OpenTelemetry:Enabled=false`. Add your own sources with
+`builder.Services.ConfigureOpenTelemetryTracerProvider(t => t.AddSource("MyApp"))`.
+FunctionalKit already calls `UseOtlpExporter()` when an endpoint is set, so do not add `AddOtlpExporter()` on top.
 
 ### Turning on infrastructure is just connection strings
 
@@ -95,6 +157,9 @@ At startup FunctionalKit logs what it chose, for example `FunctionalKit ready: c
   }
 }
 ```
+
+Redis also accepts the URL form most hosting providers hand out: `redis://user:password@host:6379/0`
+(`rediss://` for TLS).
 
 Environment variables work the same way (`ConnectionStrings__Redis=...`), which suits Docker and Kubernetes. Remove a line and FunctionalKit falls back to the in-memory version.
 
@@ -114,7 +179,11 @@ Everything has a default, so this section is only for when you want something di
     "Queue": { "MaxRetries": 5, "MaxConcurrency": 4 },
     "EnableQueue": true,
     "UseRedisWhenConfigured": true,
-    "UseRabbitMqWhenConfigured": true
+    "UseRabbitMqWhenConfigured": true,
+    "RequireRedis": false,
+    "RequireRabbitMq": false,
+    "HealthChecks": { "Enabled": true, "Path": "/health" },
+    "OpenTelemetry": { "Enabled": true, "ServiceName": "orders-api", "OtlpEndpoint": "http://localhost:4317" }
   }
 }
 ```

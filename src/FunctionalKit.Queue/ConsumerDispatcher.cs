@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -11,6 +12,12 @@ namespace FunctionalKit.Queue;
 public sealed class ConsumerDispatcher
 {
     private static readonly ConcurrentDictionary<Type, Invoker> Invokers = new();
+
+    /// <summary>Name of the <see cref="ActivitySource"/> that traces each delivered message.</summary>
+    public const string ActivitySourceName = "FunctionalKit.Queue";
+
+    private static readonly ActivitySource Source = new(ActivitySourceName,
+        typeof(ConsumerDispatcher).Assembly.GetName().Version?.ToString());
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly QueueOptions _options;
@@ -32,12 +39,16 @@ public sealed class ConsumerDispatcher
         var invoker = Invokers.GetOrAdd(messageType,
             static type => (Invoker)Activator.CreateInstance(typeof(Invoker<>).MakeGenericType(type))!);
 
+        using var activity = Source.StartActivity($"consume {messageType.Name}", ActivityKind.Consumer);
+        activity?.SetTag("messaging.destination.name", QueueNames.For(messageType));
+
         for (var attempt = 0; ; attempt++)
         {
             try
             {
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 await invoker.InvokeAsync(scope.ServiceProvider, message, cancellationToken).ConfigureAwait(false);
+                activity?.SetTag("functionalkit.queue.attempts", attempt + 1);
                 return true;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -54,6 +65,9 @@ public sealed class ConsumerDispatcher
             {
                 _logger.LogError(ex, "Consumer for {MessageType} failed after {Total} attempts; message dropped",
                     messageType.Name, attempt + 1);
+                activity?.SetTag("functionalkit.queue.attempts", attempt + 1);
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                activity?.AddException(ex);
                 return false;
             }
         }

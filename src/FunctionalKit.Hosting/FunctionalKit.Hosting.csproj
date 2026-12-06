@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <PackageId>FunctionalKit.Hosting</PackageId>
-    <Description>Zero-config entry point for FunctionalKit: one AddFunctionalKit() call wires messaging, behaviors, caching (Redis when configured) and queues (RabbitMQ when configured) from conventions.</Description>
-    <PackageTags>functional;hosting;zeroconfig;cqrs;redis;rabbitmq;dotnet</PackageTags>
+    <Description>Zero-config entry point for FunctionalKit: one AddFunctionalKit() call wires messaging, behaviors, caching (Redis when configured) and queues (RabbitMQ when configured) from conventions, with health checks, OpenTelemetry and startup errors that say how to fix the configuration.</Description>
+    <PackageTags>functional;hosting;zeroconfig;cqrs;redis;rabbitmq;opentelemetry;healthchecks;dotnet</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,6 +16,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
   </ItemGroup>
 
 </Project>

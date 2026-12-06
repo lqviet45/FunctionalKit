@@ -64,8 +64,45 @@ public class EntityFrameworkTests
     {
         var configuration = new ConfigurationBuilder().Build();
 
-        var ex = Assert.Throws<InvalidOperationException>(() =>
+        var ex = Assert.Throws<FunctionalKit.Exceptions.FunctionalKitConfigurationException>(() =>
             FunctionalKitEntityFrameworkExtensions.ResolveConnectionString<ShopDbContext>(configuration));
-        Assert.Contains("ShopDbContext, Shop, Default, DefaultConnection, Database", ex.Message);
+        Assert.Contains("ConnectionStrings:ShopDbContext, ConnectionStrings:Shop, ConnectionStrings:Default, " +
+                        "ConnectionStrings:DefaultConnection, ConnectionStrings:Database", ex.Message);
+        Assert.Contains("ConnectionStrings__Default=", ex.Message);
+        Assert.IsAssignableFrom<InvalidOperationException>(ex);
+    }
+
+    [Fact]
+    public async Task AddFunctionalKitDbContext_registers_a_database_health_check()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Default"] = "Data Source=:memory:" })
+            .Build();
+        var services = new ServiceCollection().AddLogging();
+        services.AddFunctionalKitDbContext<ShopDbContext>(configuration, (o, cs) => o.UseSqlite(cs));
+        services.AddFunctionalKitDbContext<ShopDbContext>(configuration, (o, cs) => o.UseSqlite(cs)); // no duplicate check
+
+        await using var provider = services.BuildServiceProvider();
+        var report = await provider.GetRequiredService<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckService>()
+            .CheckHealthAsync();
+
+        Assert.Equal("ShopDbContext", Assert.Single(report.Entries).Key);
+        Assert.Equal(Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy, report.Status);
+    }
+
+    [Fact]
+    public void Database_health_check_can_be_turned_off()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Default"] = "Data Source=:memory:",
+                ["FunctionalKit:HealthChecks:Enabled"] = "false"
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddFunctionalKitDbContext<ShopDbContext>(configuration, (o, cs) => o.UseSqlite(cs));
+
+        Assert.DoesNotContain(services, d => d.ServiceType == typeof(Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckService));
     }
 }
