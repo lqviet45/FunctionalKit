@@ -1,11 +1,13 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using FunctionalKit.Configuration;
+using FunctionalKit.Exceptions;
 using FunctionalKit.Hosting;
 using FunctionalKit.Queue;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -22,8 +24,12 @@ public static class FunctionalKitHostingExtensions
     /// <item>messenger, handlers and custom behaviors from the calling assembly (or <paramref name="assemblies"/>);</item>
     /// <item>logging, validation, caching and slow-query behaviors;</item>
     /// <item>an in-memory cache, plus Redis when <c>ConnectionStrings:Redis</c> is set;</item>
-    /// <item>an in-process queue, or RabbitMQ when <c>ConnectionStrings:RabbitMQ</c> is set.</item>
+    /// <item>an in-process queue, or RabbitMQ when <c>ConnectionStrings:RabbitMQ</c> is set;</item>
+    /// <item>health checks for Redis and RabbitMQ when they are used;</item>
+    /// <item>OpenTelemetry traces, metrics and logs, exported over OTLP when <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is set.</item>
     /// </list>
+    /// Configuration is checked first: a typo in the <c>FunctionalKit</c> section, a value of the wrong type or a
+    /// malformed connection string throws a <see cref="FunctionalKitConfigurationException"/> that says how to fix it.
     /// Override anything in the <c>FunctionalKit</c> configuration section or in <paramref name="configure"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -34,11 +40,11 @@ public static class FunctionalKitHostingExtensions
         if (assemblies.Length == 0)
             assemblies = [Assembly.GetCallingAssembly()];
 
-        var options = new FunctionalKitHostingOptions();
-        builder.Configuration.GetSection(FunctionalKitHostingOptions.SectionName).Bind(options);
-        configure?.Invoke(options);
+        var options = ReadOptions(builder.Configuration, configure);
+        ShareHealthCheckSettings(builder.Configuration, options.HealthChecks);
 
-        AddFunctionalKit(builder.Services, builder.Configuration, builder.Environment.ApplicationName, options, assemblies);
+        AddFunctionalKit(builder.Services, builder.Configuration, builder.Environment.ApplicationName,
+            builder.Environment.EnvironmentName, options, assemblies);
         return builder;
     }
 
@@ -54,21 +60,63 @@ public static class FunctionalKitHostingExtensions
         if (assemblies.Length == 0)
             assemblies = [Assembly.GetCallingAssembly()];
 
-        var options = new FunctionalKitHostingOptions();
-        configuration.GetSection(FunctionalKitHostingOptions.SectionName).Bind(options);
-        configure?.Invoke(options);
-
-        AddFunctionalKit(services, configuration, applicationName: null, options, assemblies);
+        var options = ReadOptions(configuration, configure);
+        AddFunctionalKit(services, configuration, applicationName: null, environmentName: null, options, assemblies);
         return services;
     }
 
+    /// <summary>
+    /// Binds the <c>FunctionalKit</c> section, runs the code delegate, then checks the result. Every problem
+    /// found is reported in one <see cref="FunctionalKitConfigurationException"/>, so a bad configuration fails
+    /// at startup with instructions instead of later with a confusing error.
+    /// </summary>
+    private static FunctionalKitHostingOptions ReadOptions(IConfiguration configuration,
+        Action<FunctionalKitHostingOptions>? configure)
+    {
+        var problems = ConfigurationValidator.CheckSection(configuration);
+
+        var options = new FunctionalKitHostingOptions();
+        if (problems.Count == 0)
+            configuration.GetSection(FunctionalKitHostingOptions.SectionName).Bind(options);
+        configure?.Invoke(options);
+
+        problems.AddRange(ConfigurationValidator.CheckOptions(options, configuration));
+        if (problems.Count > 0)
+            throw new FunctionalKitConfigurationException(problems);
+        return options;
+    }
+
+    /// <summary>
+    /// Health check endpoints are mapped by FunctionalKit.AspNetCore, which only sees configuration. When the code
+    /// delegate changed the health check settings, write them back so both packages agree.
+    /// </summary>
+    private static void ShareHealthCheckSettings(IConfiguration configuration, FunctionalKitHealthCheckOptions healthChecks)
+    {
+        const string prefix = FunctionalKitHostingOptions.SectionName + ":HealthChecks:";
+        var enabled = healthChecks.Enabled ? "true" : "false";
+        var configuredEnabled = configuration[prefix + "Enabled"] ?? "true";
+        var configuredPath = configuration[prefix + "Path"] ?? "/health";
+        if (string.Equals(configuredEnabled, enabled, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(configuredPath, healthChecks.Path, StringComparison.Ordinal))
+            return;
+
+        if (configuration is IConfigurationBuilder builder)
+            builder.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [prefix + "Enabled"] = enabled,
+                [prefix + "Path"] = healthChecks.Path
+            });
+    }
+
     private static void AddFunctionalKit(IServiceCollection services, IConfiguration configuration,
-        string? applicationName, FunctionalKitHostingOptions options, Assembly[] assemblies)
+        string? applicationName, string? environmentName, FunctionalKitHostingOptions options, Assembly[] assemblies)
     {
         var setup = new FunctionalKitSetup
         {
             ScannedAssemblies = assemblies.Select(a => a.GetName().Name ?? a.FullName ?? "?").Distinct().ToList()
         };
+        var warnings = new List<string>();
+        var healthChecks = new List<HealthCheckRegistration>();
 
         // Messaging and behaviors. Settings already registered by the application win.
         if (!services.Any(d => !d.IsKeyedService && d.ServiceType == typeof(BehaviorOptions)))
@@ -78,9 +126,17 @@ public static class FunctionalKitHostingExtensions
         // Cache: memory always (HybridCache), Redis as a second level when configured.
         if (options.Behaviors.EnableCaching)
         {
-            var useRedis = options.UseRedisWhenConfigured &&
-                           services.TryAddFunctionalKitRedis(configuration, options.RedisInstanceName ?? DefaultPrefix(applicationName));
-            setup.Cache = useRedis ? "memory + redis" : "memory";
+            var redis = options.UseRedisWhenConfigured
+                ? ConfigurationValidator.FindConnectionString(configuration, RedisServiceCollectionExtensions.ConventionalNames)
+                : null;
+            if (redis is { } found)
+            {
+                services.AddFunctionalKitRedis(found.Value, options.RedisInstanceName ?? DefaultPrefix(applicationName));
+                services.TryAddSingleton(_ => new RedisHealthCheck(found.Value));
+                healthChecks.Add(new HealthCheckRegistration("redis",
+                    sp => sp.GetRequiredService<RedisHealthCheck>(), failureStatus: null, tags: ["ready", "redis"], CheckTimeout));
+            }
+            setup.Cache = redis is null ? "memory" : "memory + redis";
         }
 
         // Queue: in-process by default, RabbitMQ when configured.
@@ -91,12 +147,39 @@ public static class FunctionalKitHostingExtensions
             services.AddFunctionalKitQueue(_ => { }, assemblies);
 
             var useRabbit = options.UseRabbitMqWhenConfigured && services.TryAddFunctionalKitRabbitMq(configuration);
+            if (useRabbit)
+                healthChecks.Add(new HealthCheckRegistration("rabbitmq",
+                    sp => ActivatorUtilities.CreateInstance<RabbitMqHealthCheck>(sp), failureStatus: null,
+                    tags: ["ready", "rabbitmq"], CheckTimeout));
+            else if (string.Equals(environmentName, "Production", StringComparison.OrdinalIgnoreCase))
+                warnings.Add("The queue is in-process, so messages still waiting are lost when the app stops and are " +
+                             "not shared between instances. Set ConnectionStrings:RabbitMQ (environment variable " +
+                             "ConnectionStrings__RabbitMQ=amqp://user:password@host:5672) to use RabbitMQ, or " +
+                             "FunctionalKit:RequireRabbitMq=true to make it mandatory.");
             setup.Queue = useRabbit ? "rabbitmq" : "in-memory";
         }
 
+        // Health checks: one per backing service in use. Databases add theirs in AddFunctionalKitDbContext.
+        if (options.HealthChecks.Enabled)
+        {
+            var builder = services.AddHealthChecks();
+            foreach (var registration in healthChecks)
+                builder.Add(registration);
+            setup.HealthChecks = healthChecks.Select(r => r.Name).ToList();
+        }
+
+        // OpenTelemetry: traces, metrics and logs; exported over OTLP when an endpoint is set.
+        if (options.OpenTelemetry.Enabled)
+            setup.OpenTelemetry = string.Equals(configuration["OTEL_SDK_DISABLED"], "true", StringComparison.OrdinalIgnoreCase)
+                ? "off (OTEL_SDK_DISABLED)"
+                : OpenTelemetrySetup.Add(services, configuration, applicationName, options.OpenTelemetry);
+
+        setup.Warnings = warnings;
         services.TryAddSingleton(setup);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, SetupLogger>());
     }
+
+    private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
 
     private static string? DefaultPrefix(string? applicationName) =>
         string.IsNullOrWhiteSpace(applicationName) ? null : applicationName + ":";
@@ -105,8 +188,13 @@ public static class FunctionalKitHostingExtensions
     {
         public Task StartAsync(CancellationToken cancellationToken)
         {
-            logger.LogInformation("FunctionalKit ready: cache={Cache}, queue={Queue}, scanned={Assemblies}",
-                setup.Cache, setup.Queue, string.Join(", ", setup.ScannedAssemblies));
+            logger.LogInformation(
+                "FunctionalKit ready: cache={Cache}, queue={Queue}, health checks={HealthChecks}, telemetry={Telemetry}, scanned={Assemblies}",
+                setup.Cache, setup.Queue,
+                setup.HealthChecks.Count == 0 ? "none" : string.Join(", ", setup.HealthChecks),
+                setup.OpenTelemetry, string.Join(", ", setup.ScannedAssemblies));
+            foreach (var warning in setup.Warnings)
+                logger.LogWarning("FunctionalKit: {Warning}", warning);
             return Task.CompletedTask;
         }
 

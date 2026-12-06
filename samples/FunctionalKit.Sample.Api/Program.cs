@@ -8,13 +8,14 @@ using FunctionalKit.Queue;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Zero config: messaging, behaviors, cache and queue. Add ConnectionStrings:Redis or
-// ConnectionStrings:RabbitMQ to appsettings.json (or the environment) and they are used automatically.
+// Zero config: messaging, behaviors, cache, queue, health checks and OpenTelemetry. Add ConnectionStrings:Redis or
+// ConnectionStrings:RabbitMQ to appsettings.json (or the environment) and they are used automatically, with
+// health checks; set OTEL_EXPORTER_OTLP_ENDPOINT to export traces, metrics and logs.
 builder.AddFunctionalKit();
 builder.Services.AddFunctionalKitAspNetCore();
 
 var app = builder.Build();
-app.UseFunctionalKit();
+app.UseFunctionalKit(); // ProblemDetails, plus /health, /health/ready and /health/live
 
 app.MapGet("/greet/{name}", async (string name, IMessenger messenger) =>
     (await messenger.QueryAsync(new Greet(name))).ToHttpResult());

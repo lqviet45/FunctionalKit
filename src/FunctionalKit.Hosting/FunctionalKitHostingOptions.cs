@@ -43,6 +43,62 @@ public sealed class FunctionalKitHostingOptions
 
     /// <summary>Prefix for Redis keys. Default: the application name followed by a colon.</summary>
     public string? RedisInstanceName { get; set; }
+
+    /// <summary>
+    /// Fail at startup when no Redis connection string is found, instead of quietly using the in-memory cache.
+    /// Turn it on for environments where Redis must be there, such as production. Default false.
+    /// </summary>
+    public bool RequireRedis { get; set; }
+
+    /// <summary>
+    /// Fail at startup when no RabbitMQ connection string is found, instead of quietly using the in-process queue.
+    /// Default false.
+    /// </summary>
+    public bool RequireRabbitMq { get; set; }
+
+    /// <summary>Health checks for Redis, RabbitMQ and databases, on by default.</summary>
+    public FunctionalKitHealthCheckOptions HealthChecks { get; set; } = new();
+
+    /// <summary>OpenTelemetry traces, metrics and logs, on by default.</summary>
+    public FunctionalKitOpenTelemetryOptions OpenTelemetry { get; set; } = new();
+}
+
+/// <summary>
+/// Health check settings. With health checks on, <c>AddFunctionalKit()</c> registers a check for each backing
+/// service it uses (Redis, RabbitMQ) and <c>AddFunctionalKitDbContext</c> one for each database, and
+/// <c>app.UseFunctionalKit()</c> (FunctionalKit.AspNetCore) serves them over HTTP.
+/// </summary>
+public sealed class FunctionalKitHealthCheckOptions
+{
+    /// <summary>Register health checks and serve the endpoints. Default true.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Base path of the endpoints. Default <c>/health</c>, which serves <c>/health</c> (every check),
+    /// <c>/health/ready</c> (every check) and <c>/health/live</c> (no checks: the process is up).
+    /// </summary>
+    public string Path { get; set; } = "/health";
+}
+
+/// <summary>
+/// OpenTelemetry settings. With OpenTelemetry on, traces, metrics and logs are collected for ASP.NET Core
+/// (with FunctionalKit.AspNetCore), HttpClient, the .NET runtime, RabbitMQ, Npgsql and FunctionalKit's own
+/// messaging and queue. They are exported over OTLP once an endpoint is set, either here or with the standard
+/// <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> variable; the standard <c>OTEL_*</c> variables all apply.
+/// </summary>
+public sealed class FunctionalKitOpenTelemetryOptions
+{
+    /// <summary>Collect traces, metrics and logs. Default true. <c>OTEL_SDK_DISABLED=true</c> also turns it off.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Service name in telemetry. Default: <c>OTEL_SERVICE_NAME</c>, else the application name.</summary>
+    public string? ServiceName { get; set; }
+
+    /// <summary>
+    /// OTLP endpoint, for example <c>http://localhost:4317</c>. Default: <c>OTEL_EXPORTER_OTLP_ENDPOINT</c>.
+    /// With neither set, telemetry is collected but not exported.
+    /// </summary>
+    public string? OtlpEndpoint { get; set; }
 }
 
 /// <summary>
@@ -58,4 +114,13 @@ public sealed class FunctionalKitSetup
 
     /// <summary>Assemblies scanned for handlers and consumers.</summary>
     public IReadOnlyList<string> ScannedAssemblies { get; internal set; } = [];
+
+    /// <summary>Health checks registered by <c>AddFunctionalKit()</c>, or empty when health checks are off.</summary>
+    public IReadOnlyList<string> HealthChecks { get; internal set; } = [];
+
+    /// <summary>"off", "on (not exported)" or "otlp &lt;endpoint&gt;".</summary>
+    public string OpenTelemetry { get; internal set; } = "off";
+
+    /// <summary>Things that work but are probably not what you want, logged as warnings at startup.</summary>
+    public IReadOnlyList<string> Warnings { get; internal set; } = [];
 }
