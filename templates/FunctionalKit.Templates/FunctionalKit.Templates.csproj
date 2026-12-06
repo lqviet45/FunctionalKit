@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Template package for `dotnet new`. Install with:
+      dotnet new install FunctionalKit.Templates
+    then create a project with:
+      dotnet new functionalkit-api -n MyApi
+  -->
+  <PropertyGroup>
+    <PackageId>FunctionalKit.Templates</PackageId>
+    <PackageType>Template</PackageType>
+    <Title>FunctionalKit templates</Title>
+    <Description>dotnet new templates for FunctionalKit: an ASP.NET Core API wired with AddFunctionalKit(), Postgres, Redis and RabbitMQ, plus a docker-compose file that starts them.</Description>
+    <PackageTags>dotnet-new;templates;functionalkit;webapi;cqrs;redis;rabbitmq;postgres</PackageTags>
+
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <IncludeSymbols>false</IncludeSymbols>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**" PackagePath="content\" />
+    <Compile Remove="**\*" />
+  </ItemGroup>
+
+  <!--
+    The generated project references FunctionalKit packages at the version in its template.json.
+    Stop the pack when that drifts from <Version> in Directory.Build.props, so a release can never
+    ship a template that points at an older (or unpublished) FunctionalKit.
+  -->
+  <Target Name="CheckTemplatePackageVersion" BeforeTargets="Build;Pack">
+    <PropertyGroup>
+      <_TemplateJson>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)content/FunctionalKitApi/.template.config/template.json'))</_TemplateJson>
+      <_ExpectedDefault>"defaultValue": "$(Version)"</_ExpectedDefault>
+    </PropertyGroup>
+    <Error Condition="!$(_TemplateJson.Contains('$(_ExpectedDefault)'))"
+           Text="templates/FunctionalKit.Templates/content/FunctionalKitApi/.template.config/template.json: set FunctionalKitVersion's defaultValue to $(Version) (the version in Directory.Build.props)." />
+  </Target>
+
+</Project>
