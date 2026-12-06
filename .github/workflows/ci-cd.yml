@@ -7,7 +7,10 @@
 # --skip-duplicate. Nothing new is published unless <Version> in Directory.Build.props was bumped:
 # when the version already has a git tag, the publish steps are skipped. For a new version, a tag
 # and a GitHub release are created after the push.
-# Needs the repository secret NUGET_API_KEY.
+# Authentication uses NuGet Trusted Publishing (OIDC): no long-lived API key is stored. GitHub issues a
+# token to this run, NuGet/login exchanges it for a key that is valid for about an hour.
+# Needs: a Trusted Publishing policy on nuget.org for repository lqviet45/FunctionalKit and workflow
+# file ci-cd.yml, and the repository variable NUGET_USER set to the nuget.org user name (not e-mail).
 
 name: CI/CD
 
@@ -86,7 +89,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write
+      contents: write   # tag and GitHub release
+      id-token: write   # OIDC token for NuGet Trusted Publishing
 
     steps:
       - uses: actions/checkout@v4
@@ -112,15 +116,18 @@ jobs:
             echo "released=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: NuGet login (Trusted Publishing)
+        if: steps.version.outputs.released == 'false'
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
       - name: Push packages
         if: steps.version.outputs.released == 'false'
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          if [ -z "$NUGET_API_KEY" ]; then
-            echo "::error::Repository secret NUGET_API_KEY is not set (Settings > Secrets and variables > Actions)."
-            exit 1
-          fi
           dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_API_KEY" \
             --source https://api.nuget.org/v3/index.json --skip-duplicate
 
