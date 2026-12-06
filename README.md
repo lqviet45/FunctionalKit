@@ -31,7 +31,7 @@ A **functional programming toolkit** for .NET 10, split into small NuGet package
 | `FunctionalKit.Hosting` | **Zero-config** `builder.AddFunctionalKit()` that wires all of the above by convention | Messaging, Redis, Queue, RabbitMQ |
 | `FunctionalKit.Templates` | `dotnet new functionalkit-api`: a ready-to-run API with Postgres, Redis, RabbitMQ and docker-compose | template package |
 
-Every package shares one version number (currently **10.0.0**, for .NET 10).
+Every package shares one version number (currently **10.0.1**, for .NET 10).
 
 ## 🧱 New project in one command
 
@@ -45,7 +45,7 @@ dotnet run             # http://localhost:5080
 
 The generated API already calls `AddFunctionalKit()`, has an EF Core `DbContext` on Postgres, a cached query,
 a validated command and a RabbitMQ consumer. Its only configuration is three connection strings in
-`appsettings.Development.json`. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.0.0`.
+`appsettings.Development.json`. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.0.1`.
 
 ## ⚡ Quick Start (zero config)
 

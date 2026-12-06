@@ -81,6 +81,7 @@ public class MessagingTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<CallCounter>();
+        services.AddSingleton<FlakyState>();
         services.AddFunctionalKit(configure ?? (_ => { }), typeof(MessagingTests).Assembly);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
@@ -179,5 +180,116 @@ public class MessagingTests
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => messenger.SendAsync(new Explode()));
         Assert.Equal("boom", ex.Message);
+    }
+}
+
+public record FlakyLookup(int Id) : IQuery<Result<int>>, ICacheable
+{
+    public string CacheKey => $"flaky:{Id}";
+    public TimeSpan CacheDuration => TimeSpan.FromMinutes(1);
+}
+
+/// <summary>Fails until <see cref="Available"/> is set, like a record that does not exist yet.</summary>
+public class FlakyLookupHandler(CallCounter counter, FlakyState state) : IQueryHandler<FlakyLookup, Result<int>>
+{
+    public Task<Result<int>> HandleAsync(FlakyLookup query, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref counter.Count);
+        return Task.FromResult(state.Available
+            ? Result<int>.Success(query.Id)
+            : Result<int>.Failure($"{query.Id} not found"));
+    }
+}
+
+public class FlakyState
+{
+    public bool Available { get; set; }
+}
+
+public record MaybeLookup(int Id) : IQuery<Optional<string>>, ICacheable
+{
+    public string CacheKey => $"maybe:{Id}";
+    public TimeSpan CacheDuration => TimeSpan.FromMinutes(1);
+}
+
+public class MaybeLookupHandler(CallCounter counter, FlakyState state) : IQueryHandler<MaybeLookup, Optional<string>>
+{
+    public Task<Optional<string>> HandleAsync(MaybeLookup query, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref counter.Count);
+        return Task.FromResult(state.Available ? Optional<string>.Of("found") : Optional<string>.Empty());
+    }
+}
+
+public class CachingFailureTests
+{
+    private static ServiceProvider Build()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<CallCounter>();
+        services.AddSingleton<FlakyState>();
+        services.AddFunctionalKit(o => o.EnableCaching = true, typeof(CachingFailureTests).Assembly);
+        return services.BuildServiceProvider();
+    }
+
+    private static async Task<T> QueryAsync<T>(ServiceProvider provider, IQuery<T> query)
+    {
+        using var scope = provider.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IMessenger>().QueryAsync(query);
+    }
+
+    [Fact]
+    public async Task Failed_result_is_not_cached_so_the_record_shows_up_once_it_exists()
+    {
+        using var provider = Build();
+        var counter = provider.GetRequiredService<CallCounter>();
+
+        Assert.True((await QueryAsync(provider, new FlakyLookup(7))).IsFailure);
+        Assert.True((await QueryAsync(provider, new FlakyLookup(7))).IsFailure);
+        Assert.Equal(2, counter.Count);
+
+        provider.GetRequiredService<FlakyState>().Available = true;
+        Assert.Equal(7, (await QueryAsync(provider, new FlakyLookup(7))).Value);
+
+        // Successes are still cached.
+        Assert.Equal(7, (await QueryAsync(provider, new FlakyLookup(7))).Value);
+        Assert.Equal(3, counter.Count);
+    }
+
+    [Fact]
+    public async Task Empty_optional_is_not_cached()
+    {
+        using var provider = Build();
+        var counter = provider.GetRequiredService<CallCounter>();
+
+        Assert.False((await QueryAsync(provider, new MaybeLookup(1))).HasValue);
+        provider.GetRequiredService<FlakyState>().Available = true;
+        Assert.Equal("found", (await QueryAsync(provider, new MaybeLookup(1))).Value);
+        Assert.Equal("found", (await QueryAsync(provider, new MaybeLookup(1))).Value);
+        Assert.Equal(2, counter.Count);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void Cache_policy_follows_success_of_every_functional_type(bool success, bool cached)
+    {
+        Assert.Equal(cached, CachePolicy<Result<int>>.ShouldCache(success ? Result<int>.Success(1) : Result<int>.Failure("x")));
+        Assert.Equal(cached, CachePolicy<Result<int, string>>.ShouldCache(
+            success ? Result<int, string>.Success(1) : Result<int, string>.Failure("x")));
+        Assert.Equal(cached, CachePolicy<Optional<int>>.ShouldCache(success ? Optional<int>.Of(1) : Optional<int>.Empty()));
+        Assert.Equal(cached, CachePolicy<Validation<int>>.ShouldCache(
+            success ? Validation<int>.Success(1) : Validation<int>.Failure("x")));
+        Assert.Equal(cached, CachePolicy<Either<string, int>>.ShouldCache(
+            success ? Either<string, int>.FromRight(1) : Either<string, int>.FromLeft("x")));
+    }
+
+    [Fact]
+    public void Plain_values_are_cached_unless_null()
+    {
+        Assert.True(CachePolicy<int>.ShouldCache(0));
+        Assert.True(CachePolicy<string>.ShouldCache("a"));
+        Assert.False(CachePolicy<string?>.ShouldCache(null));
     }
 }

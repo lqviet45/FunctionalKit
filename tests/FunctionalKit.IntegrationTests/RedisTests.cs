@@ -29,7 +29,9 @@ public class ProductQueryHandler(ProductLoads loads) : IQueryHandler<ProductQuer
     public Task<Result<ProductDto>> HandleAsync(ProductQuery query, CancellationToken cancellationToken = default)
     {
         loads.Increment();
-        return Task.FromResult(Result<ProductDto>.Success(new ProductDto(query.Id, $"Product {query.Id}")));
+        return Task.FromResult(query.Id < 0
+            ? Result<ProductDto>.Failure($"Product {query.Id} was not found")
+            : Result<ProductDto>.Success(new ProductDto(query.Id, $"Product {query.Id}")));
     }
 }
 
@@ -82,6 +84,25 @@ public class RedisTests(RedisFixture redis)
 
         await first.StopAsync();
         await second.StopAsync();
+    }
+
+    [Fact]
+    public async Task Failed_query_result_is_not_written_to_redis()
+    {
+        var loads = new ProductLoads();
+        var id = -Random.Shared.Next(1, int.MaxValue);
+
+        using var host = TestHost.Create(Settings, s => s.AddSingleton(loads));
+        await host.StartAsync();
+
+        Assert.True((await QueryAsync(host, new ProductQuery(id))).IsFailure);
+        Assert.True((await QueryAsync(host, new ProductQuery(id))).IsFailure);
+        Assert.Equal(2, loads.Count);
+
+        await using var connection = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
+        Assert.False(await connection.GetDatabase().KeyExistsAsync($"fk-it:product:{id}"));
+
+        await host.StopAsync();
     }
 
     [Fact]
