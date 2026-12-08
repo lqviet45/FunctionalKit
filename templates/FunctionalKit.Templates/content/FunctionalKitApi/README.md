@@ -1,6 +1,6 @@
 # FunctionalKitApi
 
-An ASP.NET Core API built on [FunctionalKit](https://github.com/lqviet45/FunctionalKit).
+An ASP.NET Core API built on [FunctionalKit](https://github.com/lqviet45/FunctionalKit). Documentation: https://lqviet45.github.io/FunctionalKit/
 
 ## Run it
 

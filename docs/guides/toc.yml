@@ -1,0 +1,6 @@
+- name: Core patterns
+  href: core-patterns.md
+- name: CQRS and messaging
+  href: cqrs.md
+- name: Pipeline behaviors
+  href: pipeline-behaviors.md

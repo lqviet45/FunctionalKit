@@ -1,0 +1,69 @@
+# Build the documentation site with docfx and publish it to GitHub Pages.
+#
+# Runs ONLY when commits land on main (a pull request merged into main) and touch the docs,
+# the library source (the API reference is generated from it) or the README.
+# Pull requests and other branches never start it.
+#
+# One-time setup: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+# The site is then served at https://lqviet45.github.io/FunctionalKit/
+
+name: Docs
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'docs/**'
+      - 'src/**'
+      - 'README.md'
+      - '.github/workflows/docs.yml'
+
+concurrency:
+  group: docs-pages
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build site
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Install docfx
+        run: dotnet tool update -g docfx --version 2.82.0
+
+      - name: Build site
+        run: docfx docs/docfx.json --warningsAsErrors
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/_site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write      # publish the site
+      id-token: write   # verify the deployment came from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
