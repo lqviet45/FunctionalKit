@@ -8,7 +8,7 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
 
     <!-- One version for every FunctionalKit package. Bump it here only. -->
-    <Version>10.1.1</Version>
+    <Version>10.1.2</Version>
 
     <Authors>Le Quoc Viet</Authors>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
