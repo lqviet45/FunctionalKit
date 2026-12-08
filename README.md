@@ -29,9 +29,12 @@ A **functional programming toolkit** for .NET 10, split into small NuGet package
 | `FunctionalKit.Queue` | `IMessageBus` + `IMessageConsumer<T>` with an in-process queue | Hosting abstractions |
 | `FunctionalKit.Queue.RabbitMQ` | RabbitMQ transport for the same `IMessageBus` | Queue, RabbitMQ.Client |
 | `FunctionalKit.Hosting` | **Zero-config** `builder.AddFunctionalKit()` that wires all of the above by convention | Messaging, Redis, Queue, RabbitMQ |
+| `FunctionalKit.MongoDB` | Zero-config MongoDB: `IMongoClient` + `IMongoDatabase` from `ConnectionStrings:MongoDB`, health check, tracing | Hosting, MongoDB.Driver |
+| `FunctionalKit.Queue.Kafka` | Kafka transport for `IMessageBus` from `ConnectionStrings:Kafka`, dead-letter topics, health check | Hosting, Confluent.Kafka |
+| `FunctionalKit.Authentication` | Zero-config JWT bearer auth from an authority or a signing key, plus a token issuer | Hosting, JwtBearer |
 | `FunctionalKit.Templates` | `dotnet new functionalkit-api`: a ready-to-run API with Postgres, Redis, RabbitMQ and docker-compose | template package |
 
-Every package shares one version number (currently **10.1.1**, for .NET 10).
+Every package shares one version number (currently **10.2.0**, for .NET 10).
 
 ## 🧱 New project in one command
 
@@ -78,7 +81,9 @@ That is the whole setup. Handlers, notification handlers, custom behaviors and q
 |---|---|---|
 | Logging, validation, slow-query warnings | on | `FunctionalKit:Behaviors` section |
 | Query caching (`ICacheable`) | in memory | add `ConnectionStrings:Redis` → memory + Redis |
-| Queue (`IMessageBus`) | in-process | add `ConnectionStrings:RabbitMQ` → RabbitMQ |
+| Queue (`IMessageBus`) | in-process | add `ConnectionStrings:RabbitMQ` → RabbitMQ, or install `FunctionalKit.Queue.Kafka` and add `ConnectionStrings:Kafka` → Kafka |
+| MongoDB | - | install `FunctionalKit.MongoDB`, add `ConnectionStrings:MongoDB` → inject `IMongoDatabase` |
+| JWT authentication | - | install `FunctionalKit.Authentication`, set `FunctionalKit:Jwt:Authority` + `Audience` (or `SigningKey`) |
 | Retry, circuit breaker | off | `FunctionalKit:Behaviors:EnableRetry = true` |
 | Database | - | `builder.AddFunctionalKitDbContext<AppDb>((o, cs) => o.UseNpgsql(cs))` reads `ConnectionStrings:Default` |
 | Health checks | on: one per database, Redis and RabbitMQ in use | served by `app.UseFunctionalKit()` at `/health`, `/health/ready`, `/health/live` |
@@ -153,10 +158,16 @@ FunctionalKit already calls `UseOtlpExporter()` when an endpoint is set, so do n
   "ConnectionStrings": {
     "Default": "Host=localhost;Database=app;Username=app;Password=app",
     "Redis": "localhost:6379",
-    "RabbitMQ": "amqp://guest:guest@localhost:5672"
+    "RabbitMQ": "amqp://guest:guest@localhost:5672",
+    "MongoDB": "mongodb://localhost:27017/app",
+    "Kafka": "localhost:9092"
   }
 }
 ```
+
+MongoDB and Kafka need their package installed (`dotnet add package FunctionalKit.MongoDB` /
+`FunctionalKit.Queue.Kafka`); there is no extra call to make, `AddFunctionalKit()` finds installed packages
+on its own. If a connection string is set but its package is missing, the startup log says which package to add.
 
 Redis also accepts the URL form most hosting providers hand out: `redis://user:password@host:6379/0`
 (`rediss://` for TLS).
@@ -189,6 +200,37 @@ Everything has a default, so this section is only for when you want something di
 ```
 
 or in code: `builder.AddFunctionalKit(o => o.Behaviors.EnableRetry = true);`
+
+### MongoDB, Kafka and JWT (optional packages)
+
+Install the package and set the connection string or settings below; `AddFunctionalKit()` does the rest.
+
+| Package | Detected from | You get | Health check |
+|---|---|---|---|
+| `FunctionalKit.MongoDB` | `ConnectionStrings:MongoDB` or `Mongo` (`mongodb://` or `mongodb+srv://`) | singleton `IMongoClient`, `IMongoDatabase` (database from the URL, else `FunctionalKit:MongoDB:DatabaseName`, else the app name), driver traces, Guids stored as standard UUIDs | `mongodb` |
+| `FunctionalKit.Queue.Kafka` | `ConnectionStrings:Kafka`: `host:9092[,host2:9092][;client.setting=value...]` | `IMessageBus` over Kafka: one topic per message type, consumer group = app name, at-least-once, failed messages copied to `{topic}.dead-letter`, trace context in headers | `kafka` |
+| `FunctionalKit.Authentication` | `FunctionalKit:Jwt` (or the common `Jwt:Key` / `Jwt:Issuer` / `Jwt:Audience`), or `Authentication:Schemes:Bearer` from `dotnet user-jwts` | JWT bearer authentication + authorization; `JwtTokenIssuer` to sign tokens when a signing key is set | - |
+
+```json
+{
+  "FunctionalKit": {
+    "MongoDB": { "DatabaseName": "shop", "Required": false },
+    "Kafka": { "GroupId": "orders-api", "CreateTopics": true, "DeadLetterTopics": true, "Required": false },
+    "Jwt": {
+      "Authority": "https://login.example.com/realms/shop",   // tokens from Keycloak, Auth0, Entra ID...
+      "Audience": "shop-api",
+      "RequireAuthenticatedUser": false                        // true: every endpoint needs a user
+    }
+  }
+}
+```
+
+For tokens the app signs itself, set `FunctionalKit:Jwt:SigningKey` (32+ characters, from user-secrets or an
+environment variable), `Issuer` and `Audience`, then inject `JwtTokenIssuer` in a login endpoint:
+`tokens.CreateToken(userId, roles: ["admin"])`. Protect endpoints with `.RequireAuthorization()`.
+Kafka connection strings can carry client settings after semicolons, for example Confluent Cloud:
+`broker:9092;security.protocol=SASL_SSL;sasl.mechanism=PLAIN;sasl.username=KEY;sasl.password=SECRET`.
+Set both Kafka and RabbitMQ and startup asks you to pick one.
 
 ### Using only some packages
 

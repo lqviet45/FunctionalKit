@@ -61,6 +61,27 @@ public sealed class FunctionalKitHostingOptions
 
     /// <summary>OpenTelemetry traces, metrics and logs, on by default.</summary>
     public FunctionalKitOpenTelemetryOptions OpenTelemetry { get; set; } = new();
+
+    private readonly Dictionary<Type, object> _modules = [];
+
+    /// <summary>
+    /// Settings of an installed module, such as <c>MongoDbOptions</c> from FunctionalKit.MongoDB, bound from its
+    /// section (for example <c>FunctionalKit:MongoDB</c>). Module packages add shortcuts such as
+    /// <c>options.MongoDB(m =&gt; ...)</c>.
+    /// </summary>
+    public T Module<T>() where T : class, new()
+    {
+        if (!_modules.TryGetValue(typeof(T), out var value))
+            _modules[typeof(T)] = value = new T();
+        return (T)value;
+    }
+
+    internal object Module(Type type)
+    {
+        if (!_modules.TryGetValue(type, out var value))
+            _modules[type] = value = Activator.CreateInstance(type)!;
+        return value;
+    }
 }
 
 /// <summary>
@@ -109,7 +130,7 @@ public sealed class FunctionalKitSetup
     /// <summary>"memory" or "memory + redis".</summary>
     public string Cache { get; internal set; } = "off";
 
-    /// <summary>"off", "in-memory" or "rabbitmq".</summary>
+    /// <summary>"off", "in-memory", "rabbitmq", or a module's transport such as "kafka".</summary>
     public string Queue { get; internal set; } = "off";
 
     /// <summary>Assemblies scanned for handlers and consumers.</summary>
@@ -120,6 +141,9 @@ public sealed class FunctionalKitSetup
 
     /// <summary>"off", "on (not exported)" or "otlp &lt;endpoint&gt;".</summary>
     public string OpenTelemetry { get; internal set; } = "off";
+
+    /// <summary>Installed modules that set something up, with what they set up, for example <c>mongodb: app @ localhost:27017</c>.</summary>
+    public IReadOnlyDictionary<string, string> Modules { get; internal set; } = new Dictionary<string, string>();
 
     /// <summary>Things that work but are probably not what you want, logged as warnings at startup.</summary>
     public IReadOnlyList<string> Warnings { get; internal set; } = [];

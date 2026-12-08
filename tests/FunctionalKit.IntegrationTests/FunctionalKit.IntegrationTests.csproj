@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Tests against real Redis and RabbitMQ servers started by Testcontainers.
+    Tests against real Redis, RabbitMQ, MongoDB and Kafka servers started by Testcontainers.
     They need a running Docker daemon; GitHub's ubuntu-latest runners have one.
   -->
   <PropertyGroup>
@@ -15,10 +15,14 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Testcontainers.Redis" />
     <PackageReference Include="Testcontainers.RabbitMq" />
+    <PackageReference Include="Testcontainers.MongoDb" />
+    <PackageReference Include="Testcontainers.Kafka" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FunctionalKit.Hosting\FunctionalKit.Hosting.csproj" />
+    <ProjectReference Include="..\..\src\FunctionalKit.MongoDB\FunctionalKit.MongoDB.csproj" />
+    <ProjectReference Include="..\..\src\FunctionalKit.Queue.Kafka\FunctionalKit.Queue.Kafka.csproj" />
   </ItemGroup>
 
   <ItemGroup>

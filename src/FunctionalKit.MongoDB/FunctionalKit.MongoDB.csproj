@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>FunctionalKit.MongoDB</PackageId>
+    <Description>Zero-config MongoDB for FunctionalKit: install it, set ConnectionStrings:MongoDB, and AddFunctionalKit() registers IMongoClient and IMongoDatabase with a health check, OpenTelemetry tracing and startup errors that say how to fix the connection string.</Description>
+    <PackageTags>functional;mongodb;zeroconfig;healthchecks;opentelemetry;dotnet</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FunctionalKit.Hosting\FunctionalKit.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MongoDB.Driver" />
+  </ItemGroup>
+
+</Project>
