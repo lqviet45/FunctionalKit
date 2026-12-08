@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FunctionalKit.Analyzers\FunctionalKit.Analyzers.csproj" />
+    <ProjectReference Include="..\..\src\FunctionalKit.Analyzers.CodeFixes\FunctionalKit.Analyzers.CodeFixes.csproj" />
+    <!-- Referenced so the test compilations can use the real FunctionalKit types. -->
+    <ProjectReference Include="..\..\src\FunctionalKit\FunctionalKit.csproj" />
+    <ProjectReference Include="..\..\src\FunctionalKit.Hosting\FunctionalKit.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

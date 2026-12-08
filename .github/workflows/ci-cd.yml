@@ -51,6 +51,9 @@ jobs:
       - name: Unit tests
         run: dotnet test tests/FunctionalKit.Tests --configuration Release --no-build
 
+      - name: Analyzer tests
+        run: dotnet test tests/FunctionalKit.Analyzers.Tests --configuration Release --no-build
+
       # Starts real Redis and RabbitMQ servers with Testcontainers (Docker is preinstalled on the runner).
       - name: Integration tests (Redis, RabbitMQ)
         run: dotnet test tests/FunctionalKit.IntegrationTests --configuration Release --no-build
