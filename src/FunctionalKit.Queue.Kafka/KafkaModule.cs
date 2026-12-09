@@ -88,7 +88,7 @@ public sealed class KafkaModule : IFunctionalKitModule
         context.Services.AddFunctionalKitKafka(found.Value, options);
         context.UseQueueTransport("kafka");
         context.AddHealthCheck("kafka", sp => new KafkaHealthCheck(sp.GetRequiredService<KafkaConnection>()), "kafka");
-        context.AddTracingSources(KafkaMessageBus.ActivitySourceName);
+        context.AddTracingSources(KafkaTransport.ActivitySourceName);
 
         return $"{KafkaConnectionSettings.Parse(found.Value).BootstrapServers}, group {options.GroupId}";
     }
