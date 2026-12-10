@@ -23,7 +23,7 @@ public static class FunctionalKitHostingExtensions
     /// <list type="bullet">
     /// <item>messenger, handlers and custom behaviors from the calling assembly (or <paramref name="assemblies"/>);</item>
     /// <item>logging, validation, caching and slow-query behaviors;</item>
-    /// <item>an in-memory cache, plus Redis when <c>ConnectionStrings:Redis</c> is set;</item>
+    /// <item>a cache (HybridCache) in memory, plus Redis when <c>ConnectionStrings:Redis</c> is set (memory can be turned off with <c>FunctionalKit:Cache:Memory:Enabled</c>);</item>
     /// <item>an in-process queue, or RabbitMQ when <c>ConnectionStrings:RabbitMQ</c> is set;</item>
     /// <item>health checks for Redis and RabbitMQ when they are used;</item>
     /// <item>OpenTelemetry traces, metrics and logs, exported over OTLP when <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is set.</item>
@@ -129,17 +129,32 @@ public static class FunctionalKitHostingExtensions
         var warnings = context.Warnings;
         var healthChecks = context.HealthChecks;
 
+        // Cache (HybridCache): memory (L1) unless FunctionalKit:Cache:Memory:Enabled is false, Redis (L2) when configured.
+        var redis = options.Behaviors.EnableCaching && options.UseRedisWhenConfigured
+            ? ConfigurationValidator.FindConnectionString(configuration, RedisServiceCollectionExtensions.ConventionalNames)
+            : null;
+        var cache = options.Cache;
+        if (options.Behaviors.EnableCaching && !cache.Memory.Enabled && redis is null)
+        {
+            warnings.Add($"{FunctionalKitHostingOptions.SectionName}:Cache:Memory:Enabled is false, but there is no Redis " +
+                         $"connection string, so the memory cache stays on (it is the only cache). Set ConnectionStrings:Redis " +
+                         $"to cache in Redis only.");
+            cache = new FunctionalKitCacheOptions
+            {
+                Memory = new FunctionalKitMemoryCacheOptions { Enabled = true, Expiration = cache.Memory.Expiration }
+            };
+        }
+
         // Messaging and behaviors. Settings already registered by the application win.
         if (!services.Any(d => !d.IsKeyedService && d.ServiceType == typeof(BehaviorOptions)))
             services.AddSingleton(options.Behaviors);
+        if (options.Behaviors.EnableCaching &&
+            !services.Any(d => !d.IsKeyedService && d.ServiceType == typeof(FunctionalKitCacheOptions)))
+            services.AddSingleton(cache);
         services.AddFunctionalKit(_ => { }, assemblies);
 
-        // Cache: memory always (HybridCache), Redis as a second level when configured.
         if (options.Behaviors.EnableCaching)
         {
-            var redis = options.UseRedisWhenConfigured
-                ? ConfigurationValidator.FindConnectionString(configuration, RedisServiceCollectionExtensions.ConventionalNames)
-                : null;
             if (redis is { } found)
             {
                 services.AddFunctionalKitRedis(found.Value, options.RedisInstanceName ?? DefaultPrefix(applicationName));
@@ -147,7 +162,9 @@ public static class FunctionalKitHostingExtensions
                 healthChecks.Add(new HealthCheckRegistration("redis",
                     sp => sp.GetRequiredService<RedisHealthCheck>(), failureStatus: null, tags: ["ready", "redis"], CheckTimeout));
             }
-            setup.Cache = redis is null ? "memory" : "memory + redis";
+            var used = services.LastOrDefault(d => !d.IsKeyedService && d.ServiceType == typeof(FunctionalKitCacheOptions))
+                ?.ImplementationInstance as FunctionalKitCacheOptions ?? cache;
+            setup.Cache = redis is null ? "memory" : used.Memory.Enabled ? "memory + redis" : "redis";
         }
 
         // Queue: in-process by default, RabbitMQ when configured.

@@ -157,6 +157,21 @@ public record GetUserProfileQuery(int UserId) : IQuery<UserProfileDto>, ICacheab
 // 4. Return cached result on subsequent calls
 ```
 
+The cache is `HybridCache`: memory first (L1), then any registered `IDistributedCache` such as Redis (L2, see `FunctionalKit.Redis`). Failed results (`Result` failures, empty `Optional`, ...) are returned but never stored.
+
+To cache in Redis only, with no copy left in each instance's memory, turn the memory level off. With `AddFunctionalKit()` (Hosting) set `FunctionalKit:Cache:Memory:Enabled` to `false`; without Hosting:
+
+```csharp
+services.AddFunctionalKitRedis("localhost:6379");
+services.AddFunctionalKitCaching(cache =>
+{
+    cache.Memory.Enabled = false;                         // Redis only
+    // or keep memory but short: cache.Memory.Expiration = TimeSpan.FromSeconds(30);
+});
+```
+
+With memory off and no `IDistributedCache` registered nothing is cached. (Hosting avoids that case: it keeps memory on and logs a warning.)
+
 ### Retry Behavior
 
 Automatically retries failed operations with configurable backoff.

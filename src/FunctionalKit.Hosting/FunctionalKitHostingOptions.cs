@@ -32,6 +32,12 @@ public sealed class FunctionalKitHostingOptions
     public QueueOptions Queue { get; set; } = new();
 
     /// <summary>
+    /// Cache settings (section <c>FunctionalKit:Cache</c>), for example <c>Memory:Enabled = false</c> to cache in
+    /// Redis only, with no copy in the memory of each instance.
+    /// </summary>
+    public FunctionalKitCacheOptions Cache { get; set; } = new();
+
+    /// <summary>
     /// Use Redis as the shared cache when <c>ConnectionStrings:Redis</c> is set. Default true.
     /// </summary>
     public bool UseRedisWhenConfigured { get; set; } = true;
@@ -127,7 +133,7 @@ public sealed class FunctionalKitOpenTelemetryOptions
 /// </summary>
 public sealed class FunctionalKitSetup
 {
-    /// <summary>"memory" or "memory + redis".</summary>
+    /// <summary>"off", "memory", "memory + redis", or "redis" (memory turned off with <c>FunctionalKit:Cache:Memory:Enabled</c>).</summary>
     public string Cache { get; internal set; } = "off";
 
     /// <summary>"off", "in-memory", "rabbitmq", or a module's transport such as "kafka".</summary>
