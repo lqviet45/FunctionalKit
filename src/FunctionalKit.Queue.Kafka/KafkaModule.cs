@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 [assembly: FunctionalKitModule(typeof(KafkaModule))]
+[assembly: FunctionalKit.Configuration.FunctionalKitSettingsSection("Kafka", typeof(KafkaOptions))]
 
 namespace FunctionalKit.Queue.Kafka;
 

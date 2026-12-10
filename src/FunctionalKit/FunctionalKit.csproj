@@ -2,8 +2,25 @@
 
   <PropertyGroup>
     <PackageId>FunctionalKit</PackageId>
-    <Description>Functional programming primitives for .NET 10: Optional, Result, Either, Validation, Railway and Pipe. No dependencies.</Description>
-    <PackageTags>functional;optional;result;either;validation;railway;dotnet</PackageTags>
+    <Description>Functional programming primitives for .NET 10: Optional, Result, Either, Validation, Railway and Pipe. No dependencies. Includes analyzers that flag ignored results, unchecked .Value reads, blocking waits and unknown FunctionalKit settings in appsettings.json.</Description>
+    <PackageTags>functional;optional;result;either;validation;railway;dotnet;analyzers</PackageTags>
   </PropertyGroup>
+
+  <!--
+    The analyzers ship inside this package (analyzers/dotnet/cs), so every project that uses FunctionalKit, directly
+    or through another FunctionalKit package, gets them with nothing to install. They are built here but not
+    referenced as libraries.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\FunctionalKit.Analyzers\FunctionalKit.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\FunctionalKit.Analyzers.CodeFixes\FunctionalKit.Analyzers.CodeFixes.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\FunctionalKit.Analyzers\bin\$(Configuration)\netstandard2.0\FunctionalKit.Analyzers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\FunctionalKit.Analyzers.CodeFixes\bin\$(Configuration)\netstandard2.0\FunctionalKit.Analyzers.CodeFixes.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <!-- Feeds appsettings*.json to the FK004 analyzer. buildTransitive also reaches projects that only reference FunctionalKit.Hosting. -->
+    <None Update="build\FunctionalKit.targets" Pack="true" PackagePath="build/FunctionalKit.targets;buildTransitive/FunctionalKit.targets" />
+  </ItemGroup>
 
 </Project>

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
 
 [assembly: FunctionalKitModule(typeof(MongoDbModule))]
+[assembly: FunctionalKit.Configuration.FunctionalKitSettingsSection("MongoDB", typeof(MongoDbOptions))]
 
 namespace FunctionalKit.MongoDB;
 

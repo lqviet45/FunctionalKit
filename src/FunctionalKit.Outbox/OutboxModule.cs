@@ -4,6 +4,7 @@ using FunctionalKit.Outbox;
 using Microsoft.Extensions.DependencyInjection;
 
 [assembly: FunctionalKitModule(typeof(OutboxModule))]
+[assembly: FunctionalKit.Configuration.FunctionalKitSettingsSection("Outbox", typeof(OutboxOptions))]
 
 namespace FunctionalKit.Outbox;
 

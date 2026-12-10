@@ -49,7 +49,7 @@ dotnet run             # http://localhost:5080
 
 The generated API already calls `AddFunctionalKit()`, has an EF Core `DbContext` on Postgres, a cached query,
 a validated command and a RabbitMQ consumer. Its only configuration is three connection strings in
-`appsettings.Development.json`. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.1.1`.
+`appsettings.Development.json`. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.3.0`.
 
 ## ⚡ Quick Start (zero config)
 
@@ -117,6 +117,20 @@ Passwords are masked in these messages. A missing database connection string is 
 `AddFunctionalKitDbContext`. Redis and RabbitMQ are optional, so a missing one falls back to memory; to make one
 mandatory (in production, say) set `FunctionalKit:RequireRedis` or `FunctionalKit:RequireRabbitMq` to `true`.
 In Production, an in-process queue also logs a warning at startup.
+
+### Analyzers catch mistakes while you type
+
+The `FunctionalKit` package ships Roslyn analyzers, so the IDE underlines misuse and `dotnet build` warns about it,
+with nothing to install:
+
+| Rule | Catches |
+|------|---------|
+| FK001 | A `Result`, `Optional`, `Validation` or `Either` return value that is ignored (quick fix: `_ = ...`) |
+| FK002 | `.Value` read without checking `IsSuccess`, `HasValue` or `IsValid` first |
+| FK003 | `.Result`, `.Wait()` or `.GetAwaiter().GetResult()` on a `Task<Result<T>>` (quick fix: `await`) |
+| FK004 | A typo in the `FunctionalKit` section of `appsettings*.json`, reported at build time on the line of the key |
+
+See [doc/analyzers.md](doc/analyzers.md) for examples and how to change a rule's severity.
 
 ### Health checks
 
