@@ -25,6 +25,7 @@ public sealed class RabbitMqConsumerService : BackgroundService
     private readonly QueueOptions _options;
     private readonly ILogger<RabbitMqConsumerService> _logger;
     private readonly List<IChannel> _channels = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Task, byte> _inFlight = new();
 
     public RabbitMqConsumerService(RabbitMqConnection connection, RabbitMqTransport transport, QueueRegistry registry,
         ConsumerDispatcher dispatcher, QueueOptions options, ILogger<RabbitMqConsumerService> logger)
@@ -56,6 +57,22 @@ public sealed class RabbitMqConsumerService : BackgroundService
             var consumer = new AsyncEventingBasicConsumer(channel);
             consumer.ReceivedAsync += async (_, delivery) =>
             {
+                // Registered before any consumer code runs, so StopAsync always sees a message being handled.
+                var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _inFlight.TryAdd(done.Task, 0);
+                try
+                {
+                    await HandleAsync(delivery).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _inFlight.TryRemove(done.Task, out byte _);
+                    done.SetResult();
+                }
+            };
+
+            async Task HandleAsync(BasicDeliverEventArgs delivery)
+            {
                 var envelope = RabbitMqTransport.ReadEnvelope(queue, delivery.BasicProperties);
                 DispatchResult result;
                 try
@@ -74,11 +91,13 @@ public sealed class RabbitMqConsumerService : BackgroundService
                 if (!result.Succeeded && _options.DeadLetterQueues)
                     await DeadLetterAsync(queue, delivery, result.Exception, stoppingToken).ConfigureAwait(false);
 
+                // Not stoppingToken: a message whose consumers finished must be acknowledged even while the host
+                // stops, or the broker delivers it again.
                 if (result.Succeeded || _options.DeadLetterQueues)
-                    await channel.BasicAckAsync(delivery.DeliveryTag, false, stoppingToken).ConfigureAwait(false);
+                    await channel.BasicAckAsync(delivery.DeliveryTag, false, CancellationToken.None).ConfigureAwait(false);
                 else
-                    await channel.BasicNackAsync(delivery.DeliveryTag, false, false, stoppingToken).ConfigureAwait(false);
-            };
+                    await channel.BasicNackAsync(delivery.DeliveryTag, false, false, CancellationToken.None).ConfigureAwait(false);
+            }
 
             await channel.BasicConsumeAsync(queue, autoAck: false, consumer, stoppingToken).ConfigureAwait(false);
             _logger.LogInformation("Consuming RabbitMQ queue {Queue} for {MessageType}", queue, messageType.Name);
@@ -132,6 +151,19 @@ public sealed class RabbitMqConsumerService : BackgroundService
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken).ConfigureAwait(false);
+
+        // Let messages being handled finish and be acknowledged before the channels close (bounded by the host's
+        // shutdown timeout). Unfinished ones are not acknowledged, so the broker delivers them again.
+        try
+        {
+            await Task.WhenAll(_inFlight.Keys).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+        {
+            _logger.LogWarning("Stopped with {Count} RabbitMQ message(s) still being handled; they will be delivered again",
+                _inFlight.Count);
+        }
+
         foreach (var channel in _channels)
             await channel.DisposeAsync().ConfigureAwait(false);
         _channels.Clear();

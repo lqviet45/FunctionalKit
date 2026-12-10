@@ -28,6 +28,20 @@ public class Inbox<T>
         Messages.Enqueue(message);
         First.TrySetResult(message);
     }
+
+    /// <summary>Waits for one specific message, ignoring any other (for example one left on a shared queue).</summary>
+    public async Task<T> WaitForAsync(Func<T, bool> match, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (Messages.FirstOrDefault(match) is { } found)
+                return found;
+            await Task.Delay(20);
+        }
+
+        throw new TimeoutException($"No matching {typeof(T).Name} within {timeout}; received: {string.Join(", ", Messages)}");
+    }
 }
 
 public class InvoiceIssuedConsumer(Inbox<InvoiceIssued> inbox) : IMessageConsumer<InvoiceIssued>
@@ -45,6 +59,18 @@ public class AlwaysFailsConsumer(Inbox<AlwaysFails> inbox) : IMessageConsumer<Al
     {
         inbox.Add(message);
         throw new InvalidOperationException("boom");
+    }
+}
+
+public record SlowItem(Guid Id);
+
+/// <summary>Still working when the host is asked to stop.</summary>
+public class SlowItemConsumer(Inbox<SlowItem> inbox) : IMessageConsumer<SlowItem>
+{
+    public async Task ConsumeAsync(SlowItem message, CancellationToken cancellationToken)
+    {
+        inbox.Add(message);
+        await Task.Delay(500, CancellationToken.None);
     }
 }
 
@@ -67,7 +93,8 @@ public class RabbitMqTests(RabbitMqFixture rabbit)
     private IServiceCollection Inboxes(IServiceCollection services) => services
         .AddSingleton<Inbox<InvoiceIssued>>()
         .AddSingleton<Inbox<AlwaysFails>>()
-        .AddSingleton<Inbox<BulkItem>>();
+        .AddSingleton<Inbox<BulkItem>>()
+        .AddSingleton<Inbox<SlowItem>>();
 
     [Fact]
     public async Task Connection_string_alone_switches_the_queue_to_rabbitmq_and_messages_round_trip()
@@ -101,11 +128,30 @@ public class RabbitMqTests(RabbitMqFixture rabbit)
 
         var workerInbox = worker.Services.GetRequiredService<Inbox<InvoiceIssued>>();
         var publisherInbox = publisher.Services.GetRequiredService<Inbox<InvoiceIssued>>();
-        var received = await workerInbox.First.Task.WaitAsync(Timeout);
+        var received = await workerInbox.WaitForAsync(m => m == sent, Timeout);
         Assert.Equal(sent, received);
-        Assert.Empty(publisherInbox.Messages);
+        Assert.DoesNotContain(sent, publisherInbox.Messages);
 
         await worker.StopAsync();
+    }
+
+    [Fact]
+    public async Task Stopping_waits_for_messages_in_flight_so_they_are_not_delivered_again()
+    {
+        var sent = new SlowItem(Guid.NewGuid());
+        using (var first = TestHost.Create(Settings, s => Inboxes(s)))
+        {
+            await first.StartAsync();
+            await first.Services.GetRequiredService<IMessageBus>().PublishAsync(sent);
+            await first.Services.GetRequiredService<Inbox<SlowItem>>().First.Task.WaitAsync(Timeout);
+            await first.StopAsync(); // the consumer is still running: stopping must let it finish and acknowledge
+        }
+
+        using var second = TestHost.Create(Settings, s => Inboxes(s));
+        await second.StartAsync();
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        Assert.DoesNotContain(sent, second.Services.GetRequiredService<Inbox<SlowItem>>().Messages);
+        await second.StopAsync();
     }
 
     [Fact]
