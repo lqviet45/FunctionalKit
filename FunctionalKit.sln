@@ -36,11 +36,13 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FunctionalKit.Templates", "templates\FunctionalKit.Templates\FunctionalKit.Templates.csproj", "{BE14B67B-9939-4AA4-B8B1-ECF1B73B636A}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FunctionalKit.Sample.AppHost", "samples\FunctionalKit.Sample.AppHost\FunctionalKit.Sample.AppHost.csproj", "{9D0E50C2-B9F4-4A6C-B8F7-BEB346F763EF}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FunctionalKit.Analyzers", "src\FunctionalKit.Analyzers\FunctionalKit.Analyzers.csproj", "{19390644-1626-4D5F-9A59-63915BEA80B8}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FunctionalKit.Analyzers.CodeFixes", "src\FunctionalKit.Analyzers.CodeFixes\FunctionalKit.Analyzers.CodeFixes.csproj", "{D2BD2C2B-CFAD-49C5-A270-A9E59D3682E2}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FunctionalKit.Analyzers.Tests", "tests\FunctionalKit.Analyzers.Tests\FunctionalKit.Analyzers.Tests.csproj", "{D522356E-E852-442D-9FC4-EB21B4463FBF}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FunctionalKit.MongoDB", "src\FunctionalKit.MongoDB\FunctionalKit.MongoDB.csproj", "{41A2A1BF-19B3-4CB9-97B9-BB8EFC43B475}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FunctionalKit.Queue.Kafka", "src\FunctionalKit.Queue.Kafka\FunctionalKit.Queue.Kafka.csproj", "{1C86D3E0-A582-4B0B-B6F5-D2B7159A74EF}"
@@ -50,6 +52,10 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FunctionalKit.Outbox", "src\FunctionalKit.Outbox\FunctionalKit.Outbox.csproj", "{8885D820-7D93-4162-B70A-A26FC22BA2C7}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FunctionalKit.Outbox.Tests", "tests\FunctionalKit.Outbox.Tests\FunctionalKit.Outbox.Tests.csproj", "{42977AB7-2592-4DED-A9FC-BF2ACCC71650}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FunctionalKit.Integrations", "src\FunctionalKit.Integrations\FunctionalKit.Integrations.csproj", "{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FunctionalKit.Integrations.Tests", "tests\FunctionalKit.Integrations.Tests\FunctionalKit.Integrations.Tests.csproj", "{7ABC157D-27ED-47D3-8067-EE4575E0A361}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -313,6 +319,30 @@ Global
 		{42977AB7-2592-4DED-A9FC-BF2ACCC71650}.Release|x64.Build.0 = Release|Any CPU
 		{42977AB7-2592-4DED-A9FC-BF2ACCC71650}.Release|x86.ActiveCfg = Release|Any CPU
 		{42977AB7-2592-4DED-A9FC-BF2ACCC71650}.Release|x86.Build.0 = Release|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Debug|x64.Build.0 = Debug|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Debug|x86.Build.0 = Debug|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Release|Any CPU.Build.0 = Release|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Release|x64.ActiveCfg = Release|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Release|x64.Build.0 = Release|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Release|x86.ActiveCfg = Release|Any CPU
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44}.Release|x86.Build.0 = Release|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Debug|x64.Build.0 = Debug|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Debug|x86.Build.0 = Debug|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Release|x64.ActiveCfg = Release|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Release|x64.Build.0 = Release|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Release|x86.ActiveCfg = Release|Any CPU
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -339,5 +369,7 @@ Global
 		{F7F1D0C7-918B-4AF5-AF72-DB249F8BD2C6} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{8885D820-7D93-4162-B70A-A26FC22BA2C7} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{42977AB7-2592-4DED-A9FC-BF2ACCC71650} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{51A4CDB1-5963-4A10-A6C9-04BA383FEA44} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{7ABC157D-27ED-47D3-8067-EE4575E0A361} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

@@ -6,5 +6,7 @@
   href: pipeline-behaviors.md
 - name: Transactional outbox and inbox
   href: OUTBOX.md
+- name: Third-party integrations
+  href: integrations.md
 - name: Analyzers (FK001-FK004)
   href: analyzers.md

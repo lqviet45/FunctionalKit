@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>FunctionalKit.Integrations</PackageId>
+    <Description>A standard for third-party integrations (payment, SMS, email, any external API): one IIntegration&lt;TRequest, TResponse&gt; contract that returns Result instead of throwing, base classes to inherit and override, and ready-made HTTP integrations configured from FunctionalKit:Integrations:{Name}. Retries, timeouts, circuit breaker, auth (API key, bearer, basic, OAuth2 client credentials), logs and OpenTelemetry are built in; AddFunctionalKit() finds integrations on its own.</Description>
+    <PackageTags>functional;integrations;adapter;http;resilience;zeroconfig;opentelemetry;dotnet</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FunctionalKit.Hosting\FunctionalKit.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Polly.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FunctionalKit.Integrations.Tests" />
+  </ItemGroup>
+
+</Project>

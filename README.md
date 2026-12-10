@@ -77,6 +77,7 @@ Handlers, behaviors and queue consumers are found in your project automatically.
 | Queue (`IMessageBus`) | in-process | `ConnectionStrings:RabbitMQ` is set: RabbitMQ. With `FunctionalKit.Queue.Kafka` installed, `ConnectionStrings:Kafka`: Kafka |
 | MongoDB | none | `FunctionalKit.MongoDB` is installed and `ConnectionStrings:MongoDB` is set: inject `IMongoDatabase` |
 | JWT authentication | none | `FunctionalKit.Authentication` is installed and `FunctionalKit:Jwt:Authority` + `Audience` (or `SigningKey`) are set |
+| Third-party APIs (payment, SMS, any HTTP API) | none | `FunctionalKit.Integrations` is installed: each `FunctionalKit:Integrations:{Name}` becomes an `IHttpIntegration`, each `HttpIntegration<TReq, TRes>` class is registered |
 | Transactional outbox + inbox | none | `FunctionalKit.Outbox` is installed: messages sent through `IMessageBus` commit with your EF Core data |
 | Database | none | `builder.AddFunctionalKitDbContext<AppDb>((o, cs) => o.UseNpgsql(cs))` reads `ConnectionStrings:Default` |
 | Health checks | one per database, Redis and RabbitMQ in use | `FunctionalKit:HealthChecks` |
@@ -182,6 +183,7 @@ Details: [Analyzers](https://lqviet45.github.io/FunctionalKit/guides/analyzers.h
 | `FunctionalKit.Queue.Kafka` | Kafka transport for `IMessageBus` from `ConnectionStrings:Kafka`, dead-letter topics, health check |
 | `FunctionalKit.Authentication` | Zero-config JWT bearer auth from an authority or a signing key, plus a token issuer |
 | `FunctionalKit.Outbox` | Transactional outbox + inbox for `IMessageBus` with EF Core ([guide](https://lqviet45.github.io/FunctionalKit/guides/OUTBOX.html)) |
+| `FunctionalKit.Integrations` | One adapter standard for third parties: `IIntegration<TRequest, TResponse>` returning `Result`, base classes to inherit, ready-made HTTP integrations from config, retries/timeout/circuit breaker/auth/OTel ([guide](https://lqviet45.github.io/FunctionalKit/guides/integrations.html)) |
 | `FunctionalKit.Templates` | `dotnet new functionalkit-api` with an Aspire AppHost |
 
 All packages share one version (currently **10.4.0**).
@@ -223,6 +225,7 @@ dotnet test tests/FunctionalKit.Tests              # unit tests
 dotnet test tests/FunctionalKit.Analyzers.Tests    # analyzer tests
 dotnet test tests/FunctionalKit.IntegrationTests   # Redis, RabbitMQ, MongoDB and Kafka through Testcontainers (needs Docker)
 dotnet test tests/FunctionalKit.Outbox.Tests       # outbox: SQLite, then Postgres + RabbitMQ through Testcontainers
+dotnet test tests/FunctionalKit.Integrations.Tests # third-party integrations (fake HTTP, no Docker)
 docfx docs/docfx.json --serve                      # this documentation at http://localhost:8080
 ```
 

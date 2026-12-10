@@ -66,6 +66,9 @@ jobs:
       - name: Outbox tests
         run: dotnet test tests/FunctionalKit.Outbox.Tests --configuration Release --no-build
 
+      - name: Third-party integration tests
+        run: dotnet test tests/FunctionalKit.Integrations.Tests --configuration Release --no-build
+
       - name: Pack
         run: dotnet pack FunctionalKit.sln --configuration Release --no-build --output ./packages
 

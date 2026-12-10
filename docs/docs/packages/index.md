@@ -16,6 +16,7 @@ FunctionalKit is split into small packages so that a project only depends on wha
 | `FunctionalKit.Queue.Kafka` | Kafka transport for `IMessageBus` from `ConnectionStrings:Kafka`, dead-letter topics, health check | Hosting, Confluent.Kafka |
 | `FunctionalKit.Authentication` | Zero-config JWT bearer auth from an authority or a signing key, plus a token issuer | Hosting, JwtBearer |
 | [`FunctionalKit.Outbox`](../../guides/OUTBOX.md) | Transactional outbox + inbox for `IMessageBus` with EF Core | Hosting, EF Core |
+| [`FunctionalKit.Integrations`](../../guides/integrations.md) | Third-party adapter standard: `IIntegration<TRequest, TResponse>` returning `Result`, inherit or configure, retries, circuit breaker, auth, OTel | Hosting, Microsoft.Extensions.Http, Polly.Core |
 | [`FunctionalKit.Templates`](../template.md) | `dotnet new functionalkit-api` with an Aspire AppHost | template package |
 
 ## Which ones to install
