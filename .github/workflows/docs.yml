@@ -2,7 +2,8 @@
 #
 # Runs ONLY when commits land on main (a pull request merged into main) and touch the docs,
 # the library source (the API reference is generated from it) or the README.
-# Pull requests and other branches never start it.
+# Pull requests and other branches never start it. It can also be started by hand from the Actions tab
+# (Run workflow), for example to redeploy after changing the Pages settings.
 #
 # One-time setup: Settings > Pages > Build and deployment > Source: "GitHub Actions".
 # The site is then served at https://lqviet45.github.io/FunctionalKit/
@@ -17,6 +18,7 @@ on:
       - 'src/**'
       - 'README.md'
       - '.github/workflows/docs.yml'
+  workflow_dispatch:
 
 concurrency:
   group: docs-pages
