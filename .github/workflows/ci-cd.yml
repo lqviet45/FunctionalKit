@@ -69,14 +69,13 @@ jobs:
       - name: Pack
         run: dotnet pack FunctionalKit.sln --configuration Release --no-build --output ./packages
 
-      # Creates a project from the packed template and builds it against the packages just packed,
-      # so a broken template never reaches nuget.org.
+      # Creates projects from the packed template (with the Aspire AppHost, the default, and with
+      # --aspire false) and builds them against the packages just packed, so a broken template never
+      # reaches nuget.org.
       - name: Template smoke test
         run: |
           dotnet new install ./packages/FunctionalKit.Templates.*.nupkg
           mkdir -p "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke"
-          dotnet new functionalkit-api -n Smoke.Api
-          cd Smoke.Api
           cat > nuget.config <<XML
           <configuration>
             <packageSources>
@@ -86,7 +85,10 @@ jobs:
             </packageSources>
           </configuration>
           XML
-          dotnet build --configuration Release
+          dotnet new functionalkit-api -n Smoke.Api
+          dotnet build Smoke.Api/Smoke.Api.sln --configuration Release
+          dotnet new functionalkit-api -n Smoke.Compose --aspire false
+          dotnet build Smoke.Compose/Smoke.Compose.sln --configuration Release
 
       - uses: actions/upload-artifact@v4
         with:

@@ -33,7 +33,7 @@ A **functional programming toolkit** for .NET 10, split into small NuGet package
 | `FunctionalKit.Queue.Kafka` | Kafka transport for `IMessageBus` from `ConnectionStrings:Kafka`, dead-letter topics, health check | Hosting, Confluent.Kafka |
 | `FunctionalKit.Outbox` | Transactional outbox + inbox for `IMessageBus` with EF Core: messages commit with your data, are sent in the background, and consumers skip duplicates | Hosting, EF Core |
 | `FunctionalKit.Authentication` | Zero-config JWT bearer auth from an authority or a signing key, plus a token issuer | Hosting, JwtBearer |
-| `FunctionalKit.Templates` | `dotnet new functionalkit-api`: a ready-to-run API with Postgres, Redis, RabbitMQ and docker-compose | template package |
+| `FunctionalKit.Templates` | `dotnet new functionalkit-api`: a ready-to-run API plus an Aspire AppHost that starts Postgres, Redis and RabbitMQ with F5 | template package |
 
 Every package shares one version number (currently **10.4.0**, for .NET 10).
 
@@ -43,13 +43,31 @@ Every package shares one version number (currently **10.4.0**, for .NET 10).
 dotnet new install FunctionalKit.Templates
 dotnet new functionalkit-api -n MyShop.Api
 cd MyShop.Api
-docker compose up -d   # Postgres, Redis, RabbitMQ, telemetry dashboard
-dotnet run             # http://localhost:5080
+dotnet run --project MyShop.Api.AppHost   # or open MyShop.Api.sln and press F5
 ```
 
+With Docker running, the [Aspire](https://aspire.dev) AppHost starts Postgres, Redis and RabbitMQ in containers,
+then the API on http://localhost:5080, then the Aspire dashboard with every resource's logs, traces and metrics.
+There is no docker-compose file and no connection string to write: the AppHost's resources are named after
+FunctionalKit's conventions (`Default`, `redis`, `rabbitmq`), so `AddFunctionalKit()` finds them.
+
 The generated API already calls `AddFunctionalKit()`, has an EF Core `DbContext` on Postgres, a cached query,
-a validated command and a RabbitMQ consumer. Its only configuration is three connection strings in
-`appsettings.Development.json`. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.3.0`.
+a validated command and a RabbitMQ consumer. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.4.0`,
+`--aspire false` (no AppHost; a docker-compose.yml and connection strings in `appsettings.Development.json` instead).
+
+Already have an Aspire AppHost? Reference your FunctionalKit API with names that match the conventions and it
+needs no other configuration:
+
+```csharp
+var db = builder.AddPostgres("postgres").AddDatabase("database");
+var redis = builder.AddRedis("redis");
+var rabbitmq = builder.AddRabbitMQ("rabbitmq");
+
+builder.AddDotnetProject("api", "../MyShop.Api/MyShop.Api.csproj")
+    .WithReference(db, connectionName: "Default").WaitFor(db)
+    .WithReference(redis).WaitFor(redis)
+    .WithReference(rabbitmq).WaitFor(rabbitmq);
+```
 
 ## ⚡ Quick Start (zero config)
 
@@ -1025,10 +1043,10 @@ git clone https://github.com/lqviet45/FunctionalKit.git
 cd FunctionalKit
 dotnet build
 dotnet test
-dotnet run --project samples/FunctionalKit.Sample.Api
+dotnet run --project samples/FunctionalKit.Sample.AppHost   # sample API + Redis + RabbitMQ via Aspire (needs Docker)
 ```
 
-Layout: `src/` has one folder per NuGet package, `tests/` the test suite, `samples/` a zero-config web API. Package versions live in `Directory.Packages.props`, the shared version and metadata in `Directory.Build.props`.
+Layout: `src/` has one folder per NuGet package, `tests/` the test suite, `samples/` a zero-config web API and its Aspire AppHost. Package versions live in `Directory.Packages.props`, the shared version and metadata in `Directory.Build.props`.
 
 ### Ways to Contribute
 - 🐛 **Bug Reports** - Found an issue? Let us know!
