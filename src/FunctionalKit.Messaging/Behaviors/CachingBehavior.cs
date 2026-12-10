@@ -1,3 +1,4 @@
+using FunctionalKit.Configuration;
 using FunctionalKit.Core.Messaging;
 using FunctionalKit.Core.Messaging.PipelineBehaviors;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -20,16 +21,23 @@ public interface ICacheable
 /// Caches responses of <see cref="ICacheable"/> queries through <see cref="HybridCache"/>.
 /// Uses memory only by default; when an <c>IDistributedCache</c> such as Redis is registered,
 /// HybridCache uses it as a second level automatically, with no code change.
+/// <see cref="FunctionalKitCacheOptions"/> can turn the memory level off (Redis only) or shorten it.
 /// Failed responses (see <see cref="CachePolicy{T}"/>) are returned but never stored.
 /// </summary>
 public class QueryCachingBehavior<TQuery, TResponse> : IQueryPipelineBehavior<TQuery, TResponse>
     where TQuery : IQuery<TResponse>, ICacheable
 {
     private readonly HybridCache _cache;
+    private readonly FunctionalKitCacheOptions _options;
 
-    public QueryCachingBehavior(HybridCache cache)
+    public QueryCachingBehavior(HybridCache cache) : this(cache, new FunctionalKitCacheOptions())
+    {
+    }
+
+    public QueryCachingBehavior(HybridCache cache, FunctionalKitCacheOptions options)
     {
         _cache = cache;
+        _options = options;
     }
 
     public async Task<TResponse> HandleAsync(TQuery query, Func<Task<TResponse>> next, CancellationToken cancellationToken = default)
@@ -37,7 +45,8 @@ public class QueryCachingBehavior<TQuery, TResponse> : IQueryPipelineBehavior<TQ
         var options = new HybridCacheEntryOptions
         {
             Expiration = query.CacheDuration,
-            LocalCacheExpiration = query.CacheDuration
+            LocalCacheExpiration = _options.LocalExpiration(query.CacheDuration),
+            Flags = _options.Memory.Enabled ? null : HybridCacheEntryFlags.DisableLocalCache
         };
 
         try

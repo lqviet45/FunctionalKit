@@ -6,7 +6,7 @@ FunctionalKit finds infrastructure by connection string name. For each service, 
 
 | Service | Names tried, in order | Package | Without it |
 |---|---|---|---|
-| **Redis** (shared cache) | `Redis`, `Cache` | `FunctionalKit.Redis` (included in Hosting) | in-memory cache only |
+| **Redis** (shared cache) | `Redis`, `Cache` | `FunctionalKit.Redis` (included in Hosting) | in-memory cache only (`FunctionalKit:Cache:Memory:Enabled=false` turns memory off when Redis is set) |
 | **RabbitMQ** (queue) | `RabbitMQ`, `Queue`, `MessageBroker` | `FunctionalKit.Queue.RabbitMQ` (included in Hosting) | in-process queue |
 | **Database** (EF Core) | the name you pass, `{ContextName}`, `{ContextName}` without `DbContext`/`Context`, `Default`, `DefaultConnection`, `Database` | `FunctionalKit.EntityFrameworkCore` | startup error listing the names tried |
 | **MongoDB** | `MongoDB`, `Mongo` | `FunctionalKit.MongoDB` (install it; no code needed) | not registered |

@@ -10,7 +10,7 @@ With an empty `appsettings.json`:
 |---|---|---|
 | Messaging (`IMessenger`) | handlers, notification handlers and pipeline behaviors found in your project | always on |
 | Pipeline behaviors | logging, validation, caching and slow-query warnings on; retry and circuit breaker off | `FunctionalKit:Behaviors` |
-| Query cache (`ICacheable`) | in memory (`HybridCache`) | `ConnectionStrings:Redis` is set: memory plus Redis |
+| Query cache (`ICacheable`) | in memory (`HybridCache`) | `ConnectionStrings:Redis` is set: memory plus Redis. `FunctionalKit:Cache:Memory:Enabled=false`: Redis only |
 | Queue (`IMessageBus`, `IMessageConsumer<T>`) | in-process | `ConnectionStrings:RabbitMQ` is set: RabbitMQ |
 | Database (EF Core) | none | `builder.AddFunctionalKitDbContext<T>(...)` reads `ConnectionStrings:Default` |
 | Health checks | on, one per database, Redis and RabbitMQ in use | served by `app.UseFunctionalKit()` |

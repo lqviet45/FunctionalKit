@@ -51,6 +51,18 @@ public class ConfigurationKeyTests
     }
 
     [Fact]
+    public async Task Knows_the_cache_section()
+    {
+        Assert.Empty(await Run("""
+            { "FunctionalKit": { "Cache": { "Memory": { "Enabled": false, "Expiration": "00:00:30" } } } }
+            """));
+
+        var found = await Run("""{ "FunctionalKit": { "Cache": { "Memory": { "Enable": false } } } }""");
+        Assert.Single(found);
+        Assert.Contains("Did you mean FunctionalKit:Cache:Memory:Enabled?", found[0].Message);
+    }
+
+    [Fact]
     public async Task Ignores_other_json_files_and_invalid_json()
     {
         Assert.Empty(await Run("""{ "FunctionalKit": { "Nope": 1 } }""", "/app/data.json"));

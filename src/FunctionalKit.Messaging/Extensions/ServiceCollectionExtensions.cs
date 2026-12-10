@@ -5,6 +5,7 @@ using FunctionalKit.Configuration;
 using FunctionalKit.Core.Messaging;
 using FunctionalKit.Core.Messaging.PipelineBehaviors;
 using FunctionalKit.Exceptions;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -134,11 +135,43 @@ public static class ServiceCollectionExtensions
     /// Adds the caching behavior for queries that implement <see cref="ICacheable"/>, backed by HybridCache.
     /// Register an <c>IDistributedCache</c> (for example with FunctionalKit.Redis) to add a shared second level.
     /// </summary>
-    public static IServiceCollection AddFunctionalKitCaching(this IServiceCollection services)
+    public static IServiceCollection AddFunctionalKitCaching(this IServiceCollection services) =>
+        services.AddFunctionalKitCaching(static _ => { });
+
+    /// <summary>
+    /// Adds the caching behavior for queries that implement <see cref="ICacheable"/>, backed by HybridCache, with
+    /// cache settings such as <c>options.Memory.Enabled = false</c> (Redis only, no copy in memory).
+    /// The settings also become HybridCache's default entry options, so they apply to code that injects
+    /// <see cref="HybridCache"/> directly. Calling it again changes the same settings.
+    /// </summary>
+    public static IServiceCollection AddFunctionalKitCaching(this IServiceCollection services,
+        Action<FunctionalKitCacheOptions> configure)
     {
+        ArgumentNullException.ThrowIfNull(configure);
+        configure(GetOrAddCacheOptions(services));
         services.AddHybridCache();
+        if (!services.Any(d => d.ServiceType == typeof(CacheDefaultsMarker)))
+        {
+            services.AddSingleton<CacheDefaultsMarker>();
+            services.AddOptions<HybridCacheOptions>()
+                .Configure<FunctionalKitCacheOptions>(static (hybrid, cache) =>
+                    hybrid.DefaultEntryOptions = cache.ToDefaultEntryOptions(hybrid.DefaultEntryOptions));
+        }
         AddBehavior(services, typeof(IQueryPipelineBehavior<,>), typeof(QueryCachingBehavior<,>));
         return services;
+    }
+
+    private sealed class CacheDefaultsMarker;
+
+    private static FunctionalKitCacheOptions GetOrAddCacheOptions(IServiceCollection services)
+    {
+        if (services.FirstOrDefault(d => !d.IsKeyedService && d.ServiceType == typeof(FunctionalKitCacheOptions))?.ImplementationInstance
+            is FunctionalKitCacheOptions existing)
+            return existing;
+
+        var options = new FunctionalKitCacheOptions();
+        services.AddSingleton(options);
+        return options;
     }
 
     /// <summary>

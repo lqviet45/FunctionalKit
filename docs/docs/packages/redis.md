@@ -31,3 +31,28 @@ public record GetProduct(int Id) : IQuery<Result<ProductDto>>, ICacheable
 ```
 
 Failed results are not cached.
+
+## Who does what
+
+| Piece | Package |
+|---|---|
+| `HybridCache`, the `ICacheable` behavior, cache settings (`FunctionalKitCacheOptions`) | `FunctionalKit.Messaging` |
+| Redis as HybridCache's second level (`IDistributedCache`), `redis://` URLs | `FunctionalKit.Redis` |
+| Reading `ConnectionStrings:Redis` and `FunctionalKit:Cache`, health check | `FunctionalKit.Hosting` |
+
+## Redis only (memory off)
+
+By default an entry is kept both in the memory of each instance (L1) and in Redis (L2). An instance keeps serving its copy from memory until that copy expires, even after the key was deleted from Redis. To keep one copy only, in Redis:
+
+```json
+{ "FunctionalKit": { "Cache": { "Memory": { "Enabled": false } } } }
+```
+
+Or keep memory but cap how long it holds an entry: `"Memory": { "Expiration": "00:00:30" }`. See [Configuration](../configuration.md#cache). Without Hosting:
+
+```csharp
+builder.Services.AddFunctionalKitRedis("localhost:6379");
+builder.Services.AddFunctionalKitCaching(cache => cache.Memory.Enabled = false);
+```
+
+The settings apply to `HybridCache` injected in your own code too (calls without their own entry options).
