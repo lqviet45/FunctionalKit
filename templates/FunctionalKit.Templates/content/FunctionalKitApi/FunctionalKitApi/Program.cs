@@ -10,6 +10,9 @@ var builder = WebApplication.CreateBuilder(args);
 // - OTEL_EXPORTER_OTLP_ENDPOINT -> traces, metrics and logs exported over OTLP
 // A typo or a malformed value stops startup with a message that says how to fix it.
 // Fine-tune anything in the "FunctionalKit" section of appsettings.json.
+//#if (aspire)
+// Run FunctionalKitApi.AppHost (F5) and it supplies all of these, plus ConnectionStrings:Default for Postgres.
+//#endif
 builder.AddFunctionalKit();
 builder.Services.AddFunctionalKitAspNetCore();
 

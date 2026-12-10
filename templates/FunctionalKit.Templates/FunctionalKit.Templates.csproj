@@ -10,8 +10,8 @@
     <PackageId>FunctionalKit.Templates</PackageId>
     <PackageType>Template</PackageType>
     <Title>FunctionalKit templates</Title>
-    <Description>dotnet new templates for FunctionalKit: an ASP.NET Core API wired with AddFunctionalKit(), Postgres, Redis and RabbitMQ, plus a docker-compose file that starts them.</Description>
-    <PackageTags>dotnet-new;templates;functionalkit;webapi;cqrs;redis;rabbitmq;postgres</PackageTags>
+    <Description>dotnet new templates for FunctionalKit: an ASP.NET Core API wired with AddFunctionalKit(), Postgres, Redis and RabbitMQ, plus an Aspire AppHost that starts them all with F5 (or a docker-compose file with --aspire false).</Description>
+    <PackageTags>dotnet-new;templates;functionalkit;webapi;cqrs;redis;rabbitmq;postgres;aspire</PackageTags>
 
     <IsPackable>true</IsPackable>
     <IncludeBuildOutput>false</IncludeBuildOutput>

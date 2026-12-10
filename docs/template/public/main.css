@@ -1,0 +1,8 @@
+/* Small additions to the docfx modern template. */
+.fk-hero { padding: 3rem 0 2rem; }
+.fk-hero h1 { font-size: 2.6rem; font-weight: 700; }
+.fk-hero .lead { font-size: 1.25rem; max-width: 46rem; }
+.fk-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 2rem 0; }
+.fk-cards > div { border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: 1rem 1.25rem; }
+.fk-cards h3 { font-size: 1.1rem; margin-top: 0; }
+#logo { width: 2.25rem; height: 2.25rem; margin-right: .5rem; border-radius: .4rem; }

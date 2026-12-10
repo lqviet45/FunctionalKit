@@ -174,6 +174,7 @@ internal static class ModuleCatalog
         ("FunctionalKit.MongoDB", "MongoDB", ["MongoDB", "Mongo"]),
         ("FunctionalKit.Queue.Kafka", "Kafka", ["Kafka"]),
         ("FunctionalKit.Authentication", "Jwt", []),
+        ("FunctionalKit.Outbox", "Outbox", []),
         ("FunctionalKit.Integrations", "Integrations", [])
     ];
 

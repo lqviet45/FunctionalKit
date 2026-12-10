@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.Json;
 using Confluent.Kafka;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -84,16 +83,18 @@ public sealed class KafkaConsumerService(
 
     private async Task<bool> HandleAsync(ConsumeResult<Ignore, byte[]> result, Type messageType, CancellationToken stoppingToken)
     {
-        using var activity = KafkaMessageBus.Source.StartActivity($"receive {result.Topic}", ActivityKind.Consumer,
-            KafkaMessageBus.ReadTraceContext(result.Message.Headers));
+        using var activity = KafkaTransport.Source.StartActivity($"receive {result.Topic}", ActivityKind.Consumer,
+            KafkaTransport.ReadTraceContext(result.Message.Headers));
         activity?.SetTag("messaging.system", "kafka");
         activity?.SetTag("messaging.destination.name", result.Topic);
         activity?.SetTag("messaging.kafka.offset", result.Offset.Value);
 
         try
         {
-            var message = JsonSerializer.Deserialize(result.Message.Value, messageType, KafkaMessageBus.JsonOptions);
-            return message is not null && await dispatcher.DispatchAsync(message, stoppingToken).ConfigureAwait(false);
+            var message = MessageSerializer.Deserialize(result.Message.Value, messageType);
+            return message is not null &&
+                   (await dispatcher.DeliverAsync(message, KafkaTransport.ReadEnvelope(result.Topic, result.Message.Headers),
+                       stoppingToken).ConfigureAwait(false)).Succeeded;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

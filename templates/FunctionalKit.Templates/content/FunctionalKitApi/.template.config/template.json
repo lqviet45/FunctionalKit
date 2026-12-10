@@ -1,10 +1,14 @@
 {
   "$schema": "http://json.schemastore.org/template",
   "author": "Le Quoc Viet",
-  "classifications": [ "Web", "API", "FunctionalKit" ],
+  "classifications": [
+    "Web",
+    "API",
+    "FunctionalKit"
+  ],
   "identity": "FunctionalKit.Templates.Api",
   "name": "FunctionalKit API",
-  "description": "ASP.NET Core minimal API wired with FunctionalKit: AddFunctionalKit(), Postgres, Redis cache and RabbitMQ queue, with docker-compose for local development.",
+  "description": "ASP.NET Core minimal API wired with FunctionalKit: AddFunctionalKit(), Postgres, Redis cache and RabbitMQ queue. An Aspire AppHost starts all of them with F5 (or --aspire false for docker-compose).",
   "shortName": "functionalkit-api",
   "sourceName": "FunctionalKitApi",
   "preferNameDirectory": true,
@@ -17,8 +21,14 @@
       "type": "parameter",
       "datatype": "text",
       "description": "Version of the FunctionalKit packages to reference.",
-      "defaultValue": "10.2.0",
+      "defaultValue": "10.4.0",
       "replaces": "FK_PACKAGE_VERSION"
+    },
+    "aspire": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "Add an Aspire AppHost that starts Postgres, Redis, RabbitMQ and the API with F5. With false, a docker-compose.yml starts the infrastructure instead.",
+      "defaultValue": "true"
     },
     "HttpPort": {
       "type": "parameter",
@@ -31,19 +41,57 @@
   "sources": [
     {
       "modifiers": [
-        { "exclude": [ "**/bin/**", "**/obj/**" ] }
+        {
+          "exclude": [
+            "**/bin/**",
+            "**/obj/**"
+          ]
+        },
+        {
+          "condition": "(aspire)",
+          "exclude": [
+            "FunctionalKitApi.NoAspire.sln",
+            "docker-compose.yml"
+          ]
+        },
+        {
+          "condition": "(!aspire)",
+          "exclude": [
+            "FunctionalKitApi.sln",
+            "aspire.config.json",
+            "FunctionalKitApi.AppHost/**"
+          ],
+          "rename": {
+            "FunctionalKitApi.NoAspire.sln": "FunctionalKitApi.sln"
+          }
+        }
       ]
     }
   ],
   "primaryOutputs": [
-    { "path": "FunctionalKitApi.csproj" }
+    {
+      "condition": "(aspire)",
+      "path": "FunctionalKitApi.AppHost/FunctionalKitApi.AppHost.csproj"
+    },
+    {
+      "path": "FunctionalKitApi/FunctionalKitApi.csproj"
+    }
   ],
   "postActions": [
     {
       "description": "Restore NuGet packages required by this project.",
-      "manualInstructions": [ { "text": "Run 'dotnet restore'" } ],
+      "manualInstructions": [
+        {
+          "text": "Run 'dotnet restore'"
+        }
+      ],
       "actionId": "210D431B-A78B-4D2F-B762-4ED3E3EA9025",
       "continueOnError": true
     }
+  ],
+  "guids": [
+    "060903E8-64CA-4652-BEB9-C7B14E3F83D7",
+    "C4752162-B79A-467E-A7B0-D10EC7E69B7B",
+    "7d3a9c42-1f6e-4b8a-a5d0-3e9b2c7f1a64"
   ]
 }

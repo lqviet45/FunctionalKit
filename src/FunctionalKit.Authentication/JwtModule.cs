@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 
 [assembly: FunctionalKitModule(typeof(JwtModule))]
+[assembly: FunctionalKit.Configuration.FunctionalKitSettingsSection("Jwt", typeof(JwtOptions))]
 
 namespace FunctionalKit.Authentication;
 

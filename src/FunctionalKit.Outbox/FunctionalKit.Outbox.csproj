@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>FunctionalKit.Outbox</PackageId>
+    <Description>Transactional outbox and inbox for FunctionalKit.Queue with Entity Framework Core. Zero-config: install it and AddFunctionalKit() finds your DbContext and transport. IMessageBus.PublishAsync then writes to the database in the same SaveChanges as your data, a background dispatcher sends the messages (RabbitMQ, Kafka or in-process), and consumers skip messages they already handled. The tables are added to your model, so the next dotnet ef migration creates them.</Description>
+    <PackageTags>functional;outbox;inbox;transactional-outbox;idempotency;efcore;queue;rabbitmq;kafka;zeroconfig;dotnet</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FunctionalKit.Hosting\FunctionalKit.Hosting.csproj" />
+    <ProjectReference Include="..\FunctionalKit.EntityFrameworkCore\FunctionalKit.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+  </ItemGroup>
+
+</Project>

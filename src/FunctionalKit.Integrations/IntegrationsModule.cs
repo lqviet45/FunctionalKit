@@ -4,6 +4,7 @@ using FunctionalKit.Integrations;
 using Microsoft.Extensions.Configuration;
 
 [assembly: FunctionalKitModule(typeof(IntegrationsModule))]
+[assembly: FunctionalKit.Configuration.FunctionalKitSettingsSection("Integrations", typeof(IntegrationsOptions))]
 
 namespace FunctionalKit.Integrations;
 

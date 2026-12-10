@@ -14,7 +14,7 @@ namespace FunctionalKit.Extensions;
 public static class KafkaServiceCollectionExtensions
 {
     /// <summary>
-    /// Uses Kafka for <see cref="IMessageBus"/>. Call it before or after <c>AddFunctionalKitQueue</c>.
+    /// Uses Kafka as the <see cref="IMessageTransport"/> behind <see cref="IMessageBus"/>. Call it before or after <c>AddFunctionalKitQueue</c>.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="connectionString">Bootstrap servers, then optional client settings after semicolons.</param>
@@ -25,13 +25,12 @@ public static class KafkaServiceCollectionExtensions
         options ??= new KafkaOptions();
         options.GroupId ??= AppDomain.CurrentDomain.FriendlyName;
 
-        services.GetOrAddQueueOptions();
-        services.GetOrAddQueueRegistry();
+        services.AddFunctionalKitQueueCore();
         services.TryAddSingleton(KafkaConnectionSettings.Parse(connectionString));
         services.TryAddSingleton(options);
         services.TryAddSingleton<KafkaConnection>();
-        services.TryAddSingleton<ConsumerDispatcher>();
-        services.Replace(ServiceDescriptor.Singleton<IMessageBus, KafkaMessageBus>());
+        services.TryAddSingleton<KafkaTransport>();
+        services.Replace(ServiceDescriptor.Singleton<IMessageTransport>(sp => sp.GetRequiredService<KafkaTransport>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KafkaConsumerService>());
         return services;
     }
