@@ -72,7 +72,7 @@ public class HostingTests
         var setup = host.Services.GetRequiredService<FunctionalKitSetup>();
         Assert.Equal("memory + redis", setup.Cache);
         Assert.Equal("rabbitmq", setup.Queue);
-        Assert.IsType<FunctionalKit.Queue.RabbitMQ.RabbitMqMessageBus>(host.Services.GetRequiredService<IMessageBus>());
+        Assert.IsType<FunctionalKit.Queue.RabbitMQ.RabbitMqTransport>(host.Services.GetRequiredService<IMessageTransport>());
         Assert.Contains("Redis", host.Services.GetRequiredService<IDistributedCache>().GetType().Name);
     }
 

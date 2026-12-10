@@ -1,4 +1,5 @@
-using System.Text.Json;
+using System.Diagnostics;
+using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
@@ -8,22 +9,28 @@ namespace FunctionalKit.Queue.RabbitMQ;
 
 /// <summary>
 /// Consumes one queue per message type that has an <see cref="IMessageConsumer{TMessage}"/>.
-/// A message is acknowledged after its consumers succeed; after the last retry fails it is rejected
-/// without requeue, so a dead-letter exchange on the queue can keep it.
+/// A message is acknowledged after its consumers succeed. When a consumer still fails after the last retry, the
+/// message is copied to <c>{queue}.dead-letter</c> with the error in its headers, then acknowledged
+/// (turn this off with <see cref="QueueOptions.DeadLetterQueues"/>, and the message is dropped).
 /// </summary>
 public sealed class RabbitMqConsumerService : BackgroundService
 {
+    /// <summary>Suffix of the queue that keeps messages whose consumers failed.</summary>
+    public const string DeadLetterSuffix = ".dead-letter";
+
     private readonly RabbitMqConnection _connection;
+    private readonly RabbitMqTransport _transport;
     private readonly QueueRegistry _registry;
     private readonly ConsumerDispatcher _dispatcher;
     private readonly QueueOptions _options;
     private readonly ILogger<RabbitMqConsumerService> _logger;
     private readonly List<IChannel> _channels = [];
 
-    public RabbitMqConsumerService(RabbitMqConnection connection, QueueRegistry registry, ConsumerDispatcher dispatcher,
-        QueueOptions options, ILogger<RabbitMqConsumerService> logger)
+    public RabbitMqConsumerService(RabbitMqConnection connection, RabbitMqTransport transport, QueueRegistry registry,
+        ConsumerDispatcher dispatcher, QueueOptions options, ILogger<RabbitMqConsumerService> logger)
     {
         _connection = connection;
+        _transport = transport;
         _registry = registry;
         _dispatcher = dispatcher;
         _options = options;
@@ -43,25 +50,31 @@ public sealed class RabbitMqConsumerService : BackgroundService
             var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken).ConfigureAwait(false);
             _channels.Add(channel);
 
-            await RabbitMqMessageBus.DeclareQueueAsync(channel, queue, stoppingToken).ConfigureAwait(false);
+            await RabbitMqTransport.DeclareQueueAsync(channel, queue, stoppingToken).ConfigureAwait(false);
             await channel.BasicQosAsync(0, _options.PrefetchCount, false, stoppingToken).ConfigureAwait(false);
 
             var consumer = new AsyncEventingBasicConsumer(channel);
             consumer.ReceivedAsync += async (_, delivery) =>
             {
-                bool handled;
+                var envelope = RabbitMqTransport.ReadEnvelope(queue, delivery.BasicProperties);
+                DispatchResult result;
                 try
                 {
-                    var message = JsonSerializer.Deserialize(delivery.Body.Span, messageType, RabbitMqMessageBus.JsonOptions);
-                    handled = message is not null && await _dispatcher.DispatchAsync(message, stoppingToken).ConfigureAwait(false);
+                    var message = MessageSerializer.Deserialize(delivery.Body.Span, messageType);
+                    result = message is null
+                        ? new DispatchResult(false, new InvalidOperationException("The message body is empty."))
+                        : await _dispatcher.DeliverAsync(message, envelope, stoppingToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    _logger.LogError(ex, "Could not read message from queue {Queue}", queue);
-                    handled = false;
+                    _logger.LogError(ex, "Could not read message {MessageId} from queue {Queue}", envelope.MessageId, queue);
+                    result = new DispatchResult(false, ex);
                 }
 
-                if (handled)
+                if (!result.Succeeded && _options.DeadLetterQueues)
+                    await DeadLetterAsync(queue, delivery, result.Exception, stoppingToken).ConfigureAwait(false);
+
+                if (result.Succeeded || _options.DeadLetterQueues)
                     await channel.BasicAckAsync(delivery.DeliveryTag, false, stoppingToken).ConfigureAwait(false);
                 else
                     await channel.BasicNackAsync(delivery.DeliveryTag, false, false, stoppingToken).ConfigureAwait(false);
@@ -79,6 +92,42 @@ public sealed class RabbitMqConsumerService : BackgroundService
         {
         }
     }
+
+    private async Task DeadLetterAsync(string queue, BasicDeliverEventArgs delivery, Exception? error, CancellationToken cancellationToken)
+    {
+        var target = queue + DeadLetterSuffix;
+        try
+        {
+            var source = delivery.BasicProperties;
+            var headers = source.Headers is null
+                ? new Dictionary<string, object?>(StringComparer.Ordinal)
+                : new Dictionary<string, object?>(source.Headers, StringComparer.Ordinal);
+            if (error is not null)
+            {
+                headers[MessageHeaders.ExceptionType] = Encoding.UTF8.GetBytes(error.GetType().FullName ?? error.GetType().Name);
+                headers[MessageHeaders.ExceptionMessage] = Encoding.UTF8.GetBytes(Truncate(error.Message, 2000));
+            }
+
+            var properties = new BasicProperties
+            {
+                Persistent = true,
+                ContentType = source.ContentType,
+                Type = source.Type,
+                MessageId = source.MessageId,
+                CorrelationId = source.CorrelationId,
+                Timestamp = source.Timestamp,
+                Headers = headers
+            };
+            await _transport.PublishAsync(target, properties, delivery.Body.ToArray(), cancellationToken).ConfigureAwait(false);
+            _logger.LogWarning("Message {MessageId} from {Queue} moved to {DeadLetterQueue}", source.MessageId, queue, target);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Could not move message from {Queue} to {DeadLetterQueue}; it is dropped", queue, target);
+        }
+    }
+
+    private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {

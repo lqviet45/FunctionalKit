@@ -20,25 +20,42 @@ internal static class ConfigurationValidator
     /// Problems in the raw <c>FunctionalKit</c> section that binding would hide: unknown keys (usually typos,
     /// which the binder silently ignores) and values that cannot be converted.
     /// </summary>
-    public static List<string> CheckSection(IConfiguration configuration)
+    public static List<string> CheckSection(IConfiguration configuration, IReadOnlyList<IFunctionalKitModule> modules)
     {
         var problems = new List<string>();
-        CheckSection(configuration.GetSection(Root), typeof(FunctionalKitHostingOptions), problems);
+        var moduleSections = modules
+            .Where(m => m.SectionName is not null && m.OptionsType is not null)
+            .ToDictionary(m => m.SectionName!, m => m.OptionsType!, StringComparer.OrdinalIgnoreCase);
+        CheckSection(configuration.GetSection(Root), typeof(FunctionalKitHostingOptions), problems, moduleSections);
         return problems;
     }
 
-    private static void CheckSection(IConfigurationSection section, Type type, List<string> problems)
+    private static void CheckSection(IConfigurationSection section, Type type, List<string> problems,
+        IReadOnlyDictionary<string, Type>? extraSections = null)
     {
         var properties = BindableProperties(type);
         foreach (var child in section.GetChildren())
         {
-            if (!properties.TryGetValue(child.Key, out var property))
+            Type propertyType;
+            if (properties.TryGetValue(child.Key, out var property))
             {
-                problems.Add(UnknownKey(child.Path, properties.Values.Select(p => p.Name).ToList()));
+                propertyType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            }
+            else if (extraSections is not null && extraSections.TryGetValue(child.Key, out var moduleType))
+            {
+                propertyType = moduleType;
+            }
+            else
+            {
+                var validKeys = properties.Values.Select(p => p.Name).Concat(extraSections?.Keys ?? []).ToList();
+                var message = UnknownKey(child.Path, validKeys);
+                if (extraSections is not null && ModuleCatalog.PackageForSection(child.Key) is { } package)
+                    message = $"{child.Path} is read by the {package} package, which is not installed.\n" +
+                              $"Fix: dotnet add package {package}";
+                problems.Add(message);
                 continue;
             }
 
-            var propertyType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
             var hasChildren = child.GetChildren().Any();
             if (IsScalar(propertyType))
             {
@@ -66,7 +83,8 @@ internal static class ConfigurationValidator
     /// Problems in the final options (after the configuration section and the code delegate) and in the
     /// connection strings they lead <c>AddFunctionalKit()</c> to use.
     /// </summary>
-    public static List<string> CheckOptions(FunctionalKitHostingOptions options, IConfiguration configuration)
+    public static List<string> CheckOptions(FunctionalKitHostingOptions options, IConfiguration configuration,
+        IReadOnlyList<IFunctionalKitModule> modules, FunctionalKitModuleContext context)
     {
         var problems = new List<string>();
         var b = options.Behaviors;
@@ -100,6 +118,8 @@ internal static class ConfigurationValidator
 
         CheckRedis(options, configuration, problems);
         CheckRabbitMq(options, configuration, problems);
+        foreach (var module in modules)
+            problems.AddRange(module.Validate(context));
         CheckOtlpEndpoint(options, configuration, problems);
         return problems;
     }
@@ -239,10 +259,7 @@ internal static class ConfigurationValidator
     // ---- message helpers ----
 
     private static string ConnectionStringFix(string name, string example, string docker) =>
-        "Fix: set it in appsettings.json (or appsettings.Development.json):\n" +
-        $"  \"ConnectionStrings\": {{ \"{name}\": \"{example}\" }}\n" +
-        $"or as an environment variable: ConnectionStrings__{name}={example}\n" +
-        $"No server running locally? {docker}";
+        FunctionalKitConfigurationMessages.ConnectionStringFix(name, example, docker);
 
     private static string Fix(string path, Type type, string? example = null)
     {
