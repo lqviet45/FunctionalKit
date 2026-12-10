@@ -33,8 +33,8 @@ public static class QueueServiceCollectionExtensions
         configure(services.GetOrAddQueueOptions());
         var registry = services.GetOrAddQueueRegistry();
 
-        services.TryAddSingleton<ConsumerDispatcher>();
-        services.TryAddSingleton<IMessageBus, InMemoryMessageBus>();
+        services.AddFunctionalKitQueueCore();
+        services.TryAddSingleton<IMessageTransport, InMemoryTransport>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, InMemoryQueueWorker>());
 
         foreach (var type in assemblies.Distinct().SelectMany(GetLoadableTypes))
@@ -46,10 +46,24 @@ public static class QueueServiceCollectionExtensions
                          .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IMessageConsumer<>)))
             {
                 services.TryAddEnumerable(ServiceDescriptor.Scoped(interfaceType, type));
-                registry.Add(interfaceType.GetGenericArguments()[0]);
+                registry.Add(interfaceType.GetGenericArguments()[0], type);
             }
         }
 
+        return services;
+    }
+
+    /// <summary>
+    /// Registers what every transport needs: options, the consumer registry, the dispatcher, <see cref="IMessageContext"/>
+    /// and the default <see cref="IMessageBus"/>. Transports call this; it is safe to call more than once.
+    /// </summary>
+    public static IServiceCollection AddFunctionalKitQueueCore(this IServiceCollection services)
+    {
+        services.GetOrAddQueueOptions();
+        services.GetOrAddQueueRegistry();
+        services.TryAddSingleton<ConsumerDispatcher>();
+        services.TryAddSingleton<IMessageBus, TransportMessageBus>();
+        services.TryAddScoped<IMessageContext>(_ => MessageContext.Current ?? new MessageContext());
         return services;
     }
 

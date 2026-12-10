@@ -77,7 +77,7 @@ public class RabbitMqTests(RabbitMqFixture rabbit)
 
         Assert.Equal("rabbitmq", host.Services.GetRequiredService<FunctionalKitSetup>().Queue);
         var bus = host.Services.GetRequiredService<IMessageBus>();
-        Assert.IsType<RabbitMqMessageBus>(bus);
+        Assert.IsType<RabbitMqTransport>(host.Services.GetRequiredService<IMessageTransport>());
 
         var sent = new InvoiceIssued(Guid.NewGuid(), 125.50m);
         await bus.PublishAsync(sent);

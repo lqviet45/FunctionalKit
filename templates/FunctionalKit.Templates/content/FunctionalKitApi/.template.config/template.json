@@ -21,7 +21,7 @@
       "type": "parameter",
       "datatype": "text",
       "description": "Version of the FunctionalKit packages to reference.",
-      "defaultValue": "10.1.2",
+      "defaultValue": "10.4.0",
       "replaces": "FK_PACKAGE_VERSION"
     },
     "aspire": {

@@ -16,19 +16,18 @@ public static class RabbitMqServiceCollectionExtensions
     public static readonly IReadOnlyList<string> ConventionalNames = ["RabbitMQ", "Queue", "MessageBroker"];
 
     /// <summary>
-    /// Uses RabbitMQ for <see cref="IMessageBus"/>. Call it before or after <c>AddFunctionalKitQueue</c>.
+    /// Uses RabbitMQ as the <see cref="IMessageTransport"/> behind <see cref="IMessageBus"/>. Call it before or after <c>AddFunctionalKitQueue</c>.
     /// </summary>
     public static IServiceCollection AddFunctionalKitRabbitMq(this IServiceCollection services, string connectionString,
         string? clientName = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
-        services.GetOrAddQueueOptions();
-        services.GetOrAddQueueRegistry();
+        services.AddFunctionalKitQueueCore();
         services.TryAddSingleton(new RabbitMqOptions { ConnectionString = connectionString, ClientName = clientName });
         services.TryAddSingleton<RabbitMqConnection>();
-        services.TryAddSingleton<ConsumerDispatcher>();
-        services.Replace(ServiceDescriptor.Singleton<IMessageBus, RabbitMqMessageBus>());
+        services.TryAddSingleton<RabbitMqTransport>();
+        services.Replace(ServiceDescriptor.Singleton<IMessageTransport>(sp => sp.GetRequiredService<RabbitMqTransport>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, RabbitMqConsumerService>());
         return services;
     }

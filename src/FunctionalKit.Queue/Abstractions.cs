@@ -3,8 +3,9 @@ using System.Reflection;
 namespace FunctionalKit.Queue;
 
 /// <summary>
-/// Sends messages to a queue. The default implementation is in-process; FunctionalKit.Queue.RabbitMQ
-/// swaps in RabbitMQ without any change to the code that publishes.
+/// Sends messages to a queue. Messages go through the <see cref="IMessageTransport"/>: in-process by default,
+/// RabbitMQ or Kafka when configured, without any change to the code that publishes. With FunctionalKit.Outbox
+/// installed, publishing writes the message to the database instead and it is sent after <c>SaveChanges</c>.
 /// </summary>
 public interface IMessageBus
 {
@@ -51,6 +52,12 @@ public sealed class QueueOptions
 
     /// <summary>Messages a RabbitMQ consumer may hold unacknowledged. Default 10.</summary>
     public ushort PrefetchCount { get; set; } = 10;
+
+    /// <summary>
+    /// When a consumer still fails after every retry, copy the message to <c>{queue}.dead-letter</c> (RabbitMQ)
+    /// instead of dropping it. Default true.
+    /// </summary>
+    public bool DeadLetterQueues { get; set; } = true;
 }
 
 /// <summary>
@@ -64,13 +71,32 @@ public static class QueueNames
 }
 
 /// <summary>
-/// The message types that have at least one consumer, filled in by <c>AddFunctionalKitQueue</c>.
+/// The message types that have at least one consumer, and their consumers, filled in by <c>AddFunctionalKitQueue</c>.
 /// </summary>
 public sealed class QueueRegistry
 {
     private readonly HashSet<Type> _messageTypes = [];
+    private readonly Dictionary<Type, List<Type>> _consumers = [];
 
     public IReadOnlyCollection<Type> MessageTypes => _messageTypes;
 
     public void Add(Type messageType) => _messageTypes.Add(messageType);
+
+    /// <summary>Records that <paramref name="consumerType"/> handles <paramref name="messageType"/>.</summary>
+    public void Add(Type messageType, Type consumerType)
+    {
+        _messageTypes.Add(messageType);
+        if (!_consumers.TryGetValue(messageType, out var list))
+            _consumers[messageType] = list = [];
+        if (!list.Contains(consumerType))
+            list.Add(consumerType);
+    }
+
+    /// <summary>The consumers found for <paramref name="messageType"/>, in registration order.</summary>
+    public IReadOnlyList<Type> ConsumersFor(Type messageType) =>
+        _consumers.TryGetValue(messageType, out var list) ? list : [];
+
+    /// <summary>The message type consumed from <paramref name="destination"/>, or null.</summary>
+    public Type? MessageTypeFor(string destination) =>
+        _messageTypes.FirstOrDefault(t => string.Equals(QueueNames.For(t), destination, StringComparison.Ordinal));
 }

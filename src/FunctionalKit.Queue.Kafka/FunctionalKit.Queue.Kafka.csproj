@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>FunctionalKit.Queue.Kafka</PackageId>
+    <Description>Kafka transport for FunctionalKit.Queue. Zero-config: install it, set ConnectionStrings:Kafka, and AddFunctionalKit() sends IMessageBus messages through Kafka, one topic per message type, with consumer groups, dead-letter topics, a health check and trace propagation.</Description>
+    <PackageTags>functional;queue;kafka;zeroconfig;healthchecks;opentelemetry;dotnet</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FunctionalKit.Hosting\FunctionalKit.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Confluent.Kafka" />
+  </ItemGroup>
+
+</Project>

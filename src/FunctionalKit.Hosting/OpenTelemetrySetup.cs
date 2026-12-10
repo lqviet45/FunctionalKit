@@ -41,7 +41,8 @@ internal static class OpenTelemetrySetup
     ];
 
     public static string Add(IServiceCollection services, IConfiguration configuration, string? applicationName,
-        FunctionalKitOpenTelemetryOptions options)
+        FunctionalKitOpenTelemetryOptions options, IEnumerable<string>? extraSources = null,
+        IEnumerable<string>? extraMeters = null)
     {
         var serviceName = FirstNonEmpty(options.ServiceName, configuration["OTEL_SERVICE_NAME"], applicationName,
                               Assembly.GetEntryAssembly()?.GetName().Name) ?? "unknown_service";
@@ -49,8 +50,8 @@ internal static class OpenTelemetrySetup
 
         var otel = services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(serviceName, serviceVersion: serviceVersion))
-            .WithTracing(tracing => tracing.AddSource(Sources))
-            .WithMetrics(metrics => metrics.AddMeter(Meters))
+            .WithTracing(tracing => tracing.AddSource([.. Sources, .. extraSources ?? []]))
+            .WithMetrics(metrics => metrics.AddMeter([.. Meters, .. extraMeters ?? []]))
             .WithLogging(configureBuilder: null, configureOptions: logging =>
             {
                 logging.IncludeFormattedMessage = true;

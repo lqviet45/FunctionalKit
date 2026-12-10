@@ -29,9 +29,13 @@ A **functional programming toolkit** for .NET 10, split into small NuGet package
 | `FunctionalKit.Queue` | `IMessageBus` + `IMessageConsumer<T>` with an in-process queue | Hosting abstractions |
 | `FunctionalKit.Queue.RabbitMQ` | RabbitMQ transport for the same `IMessageBus` | Queue, RabbitMQ.Client |
 | `FunctionalKit.Hosting` | **Zero-config** `builder.AddFunctionalKit()` that wires all of the above by convention | Messaging, Redis, Queue, RabbitMQ |
+| `FunctionalKit.MongoDB` | Zero-config MongoDB: `IMongoClient` + `IMongoDatabase` from `ConnectionStrings:MongoDB`, health check, tracing | Hosting, MongoDB.Driver |
+| `FunctionalKit.Queue.Kafka` | Kafka transport for `IMessageBus` from `ConnectionStrings:Kafka`, dead-letter topics, health check | Hosting, Confluent.Kafka |
+| `FunctionalKit.Outbox` | Transactional outbox + inbox for `IMessageBus` with EF Core: messages commit with your data, are sent in the background, and consumers skip duplicates | Hosting, EF Core |
+| `FunctionalKit.Authentication` | Zero-config JWT bearer auth from an authority or a signing key, plus a token issuer | Hosting, JwtBearer |
 | `FunctionalKit.Templates` | `dotnet new functionalkit-api`: a ready-to-run API plus an Aspire AppHost that starts Postgres, Redis and RabbitMQ with F5 | template package |
 
-Every package shares one version number (currently **10.1.2**, for .NET 10).
+Every package shares one version number (currently **10.4.0**, for .NET 10).
 
 ## 🧱 New project in one command
 
@@ -48,7 +52,7 @@ There is no docker-compose file and no connection string to write: the AppHost's
 FunctionalKit's conventions (`Default`, `redis`, `rabbitmq`), so `AddFunctionalKit()` finds them.
 
 The generated API already calls `AddFunctionalKit()`, has an EF Core `DbContext` on Postgres, a cached query,
-a validated command and a RabbitMQ consumer. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.1.2`,
+a validated command and a RabbitMQ consumer. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.4.0`,
 `--aspire false` (no AppHost; a docker-compose.yml and connection strings in `appsettings.Development.json` instead).
 
 Already have an Aspire AppHost? Reference your FunctionalKit API with names that match the conventions and it
@@ -96,7 +100,9 @@ That is the whole setup. Handlers, notification handlers, custom behaviors and q
 |---|---|---|
 | Logging, validation, slow-query warnings | on | `FunctionalKit:Behaviors` section |
 | Query caching (`ICacheable`) | in memory | add `ConnectionStrings:Redis` → memory + Redis |
-| Queue (`IMessageBus`) | in-process | add `ConnectionStrings:RabbitMQ` → RabbitMQ |
+| Queue (`IMessageBus`) | in-process | add `ConnectionStrings:RabbitMQ` → RabbitMQ, or install `FunctionalKit.Queue.Kafka` and add `ConnectionStrings:Kafka` → Kafka |
+| MongoDB | - | install `FunctionalKit.MongoDB`, add `ConnectionStrings:MongoDB` → inject `IMongoDatabase` |
+| JWT authentication | - | install `FunctionalKit.Authentication`, set `FunctionalKit:Jwt:Authority` + `Audience` (or `SigningKey`) |
 | Retry, circuit breaker | off | `FunctionalKit:Behaviors:EnableRetry = true` |
 | Database | - | `builder.AddFunctionalKitDbContext<AppDb>((o, cs) => o.UseNpgsql(cs))` reads `ConnectionStrings:Default` |
 | Health checks | on: one per database, Redis and RabbitMQ in use | served by `app.UseFunctionalKit()` at `/health`, `/health/ready`, `/health/live` |
@@ -129,6 +135,20 @@ Passwords are masked in these messages. A missing database connection string is 
 `AddFunctionalKitDbContext`. Redis and RabbitMQ are optional, so a missing one falls back to memory; to make one
 mandatory (in production, say) set `FunctionalKit:RequireRedis` or `FunctionalKit:RequireRabbitMq` to `true`.
 In Production, an in-process queue also logs a warning at startup.
+
+### Analyzers catch mistakes while you type
+
+The `FunctionalKit` package ships Roslyn analyzers, so the IDE underlines misuse and `dotnet build` warns about it,
+with nothing to install:
+
+| Rule | Catches |
+|------|---------|
+| FK001 | A `Result`, `Optional`, `Validation` or `Either` return value that is ignored (quick fix: `_ = ...`) |
+| FK002 | `.Value` read without checking `IsSuccess`, `HasValue` or `IsValid` first |
+| FK003 | `.Result`, `.Wait()` or `.GetAwaiter().GetResult()` on a `Task<Result<T>>` (quick fix: `await`) |
+| FK004 | A typo in the `FunctionalKit` section of `appsettings*.json`, reported at build time on the line of the key |
+
+See [doc/analyzers.md](doc/analyzers.md) for examples and how to change a rule's severity.
 
 ### Health checks
 
@@ -171,10 +191,16 @@ FunctionalKit already calls `UseOtlpExporter()` when an endpoint is set, so do n
   "ConnectionStrings": {
     "Default": "Host=localhost;Database=app;Username=app;Password=app",
     "Redis": "localhost:6379",
-    "RabbitMQ": "amqp://guest:guest@localhost:5672"
+    "RabbitMQ": "amqp://guest:guest@localhost:5672",
+    "MongoDB": "mongodb://localhost:27017/app",
+    "Kafka": "localhost:9092"
   }
 }
 ```
+
+MongoDB and Kafka need their package installed (`dotnet add package FunctionalKit.MongoDB` /
+`FunctionalKit.Queue.Kafka`); there is no extra call to make, `AddFunctionalKit()` finds installed packages
+on its own. If a connection string is set but its package is missing, the startup log says which package to add.
 
 Redis also accepts the URL form most hosting providers hand out: `redis://user:password@host:6379/0`
 (`rediss://` for TLS).
@@ -207,6 +233,57 @@ Everything has a default, so this section is only for when you want something di
 ```
 
 or in code: `builder.AddFunctionalKit(o => o.Behaviors.EnableRetry = true);`
+
+### MongoDB, Kafka and JWT (optional packages)
+
+Install the package and set the connection string or settings below; `AddFunctionalKit()` does the rest.
+
+| Package | Detected from | You get | Health check |
+|---|---|---|---|
+| `FunctionalKit.MongoDB` | `ConnectionStrings:MongoDB` or `Mongo` (`mongodb://` or `mongodb+srv://`) | singleton `IMongoClient`, `IMongoDatabase` (database from the URL, else `FunctionalKit:MongoDB:DatabaseName`, else the app name), driver traces, Guids stored as standard UUIDs | `mongodb` |
+| `FunctionalKit.Queue.Kafka` | `ConnectionStrings:Kafka`: `host:9092[,host2:9092][;client.setting=value...]` | `IMessageBus` over Kafka: one topic per message type, consumer group = app name, at-least-once, failed messages copied to `{topic}.dead-letter`, trace context in headers | `kafka` |
+| `FunctionalKit.Authentication` | `FunctionalKit:Jwt` (or the common `Jwt:Key` / `Jwt:Issuer` / `Jwt:Audience`), or `Authentication:Schemes:Bearer` from `dotnet user-jwts` | JWT bearer authentication + authorization; `JwtTokenIssuer` to sign tokens when a signing key is set | - |
+
+```json
+{
+  "FunctionalKit": {
+    "MongoDB": { "DatabaseName": "shop", "Required": false },
+    "Kafka": { "GroupId": "orders-api", "CreateTopics": true, "DeadLetterTopics": true, "Required": false },
+    "Jwt": {
+      "Authority": "https://login.example.com/realms/shop",   // tokens from Keycloak, Auth0, Entra ID...
+      "Audience": "shop-api",
+      "RequireAuthenticatedUser": false                        // true: every endpoint needs a user
+    }
+  }
+}
+```
+
+For tokens the app signs itself, set `FunctionalKit:Jwt:SigningKey` (32+ characters, from user-secrets or an
+environment variable), `Issuer` and `Audience`, then inject `JwtTokenIssuer` in a login endpoint:
+`tokens.CreateToken(userId, roles: ["admin"])`. Protect endpoints with `.RequireAuthorization()`.
+Kafka connection strings can carry client settings after semicolons, for example Confluent Cloud:
+`broker:9092;security.protocol=SASL_SSL;sasl.mechanism=PLAIN;sasl.username=KEY;sasl.password=SECRET`.
+Set both Kafka and RabbitMQ and startup asks you to pick one.
+
+### Outbox and inbox (optional package)
+
+`dotnet add package FunctionalKit.Outbox`, then run your next EF Core migration. Nothing else changes in your code:
+
+```csharp
+db.Orders.Add(order);
+await bus.PublishAsync(new OrderPlaced(order.Id), ct); // written to fk_outbox_messages, not sent yet
+await db.SaveChangesAsync(ct);                         // order + message commit together, then the message is sent
+```
+
+- The DbContext (the only one registered, or `FunctionalKit:Outbox:DbContext`) gets two tables, `fk_outbox_messages`
+  and `fk_inbox_messages`; `dotnet ef migrations add AddFunctionalKitOutbox` creates them.
+- A background dispatcher sends saved messages through RabbitMQ, Kafka or the in-process queue, retries with backoff,
+  and is safe to run on several instances. Delivery is at-least-once.
+- Consumers skip a message they already handled (by message id), and their changes, the inbox record and any message
+  they publish are saved in one transaction. `[SkipInbox]` turns that off for one consumer.
+- `outbox` health check, `FunctionalKit.Outbox` traces and metrics, old rows deleted after 7 days.
+
+See [doc/OUTBOX.md](doc/OUTBOX.md) for settings and details.
 
 ### Using only some packages
 
@@ -817,11 +894,17 @@ dotnet test tests/FunctionalKit.IntegrationTests   # real Redis + RabbitMQ via T
 Integration tests pull `redis:7-alpine` and `rabbitmq:4-alpine`; set `FK_TEST_REDIS_IMAGE` /
 `FK_TEST_RABBITMQ_IMAGE` to use other images or a registry mirror.
 
-The `CI/CD` workflow runs **only when a pull request is merged into `main`** (no runs on pull requests or other branches).
-It builds, runs both test suites, packs every package, builds a project from the template, then publishes to nuget.org.
-To release, bump `<Version>` in `Directory.Build.props` and the template's `FunctionalKitVersion` default
-(the build fails if they differ). A merge without a version bump publishes nothing. Publishing uses NuGet Trusted Publishing
-(no stored API key): it needs a Trusted Publishing policy on nuget.org for this repository and workflow `ci-cd.yml`,
+The `CI/CD` workflow runs automatically **only when a pull request is merged into `main`** (no runs on pull requests or other branches).
+That run builds, runs both test suites, packs every package and builds a project from the template. **A merge never publishes.**
+
+To release to nuget.org:
+
+1. Bump `<Version>` in `Directory.Build.props` and the template's `FunctionalKitVersion` default (the build fails if they differ), and merge.
+2. On GitHub open **Actions → CI/CD → Run workflow**, pick branch `main` and run it.
+   The run builds and tests again, pushes every package to nuget.org, then creates the git tag and the GitHub release.
+   If the version already has a tag, it publishes nothing.
+
+Publishing uses NuGet Trusted Publishing (no stored API key): it needs a Trusted Publishing policy on nuget.org for this repository and workflow `ci-cd.yml`,
 and the repository variable `NUGET_USER` set to the nuget.org user name.
 
 ## 📚 Documentation & Resources
