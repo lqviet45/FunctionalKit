@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>FunctionalKit.Hosting</PackageId>
-    <Description>Zero-config entry point for FunctionalKit: one AddFunctionalKit() call wires messaging, behaviors, caching (Redis when configured) and queues (RabbitMQ when configured) from conventions, with health checks, OpenTelemetry and startup errors that say how to fix the configuration.</Description>
+    <Description>Zero-config entry point for FunctionalKit: one AddFunctionalKit() call wires messaging, behaviors, caching (Redis when configured) and queues (RabbitMQ when configured) from conventions, with health checks, OpenTelemetry and startup errors that say how to fix the configuration. Installed modules (FunctionalKit.MongoDB, FunctionalKit.Queue.Kafka, FunctionalKit.Authentication) are picked up automatically.</Description>
     <PackageTags>functional;hosting;zeroconfig;cqrs;redis;rabbitmq;opentelemetry;healthchecks;dotnet</PackageTags>
   </PropertyGroup>
 

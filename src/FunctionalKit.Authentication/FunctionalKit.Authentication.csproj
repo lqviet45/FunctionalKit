@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>FunctionalKit.Authentication</PackageId>
+    <Description>Zero-config JWT bearer authentication for FunctionalKit: install it, set an authority (Keycloak, Auth0, Entra ID, ...) or a signing key, and AddFunctionalKit() turns on authentication and authorization, with a token issuer for signing-key setups, dotnet user-jwts support and startup errors that say how to fix the settings.</Description>
+    <PackageTags>functional;jwt;authentication;authorization;zeroconfig;aspnetcore;dotnet</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FunctionalKit.Hosting\FunctionalKit.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+  </ItemGroup>
+
+</Project>
