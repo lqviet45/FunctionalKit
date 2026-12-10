@@ -35,8 +35,11 @@ It is published to GitHub Pages by the `Docs` workflow when a change to `docs/`,
 
 ## Releasing
 
-The `CI/CD` workflow runs only when a pull request is merged into `main`, never on pull requests or other branches. It builds, runs both test suites, packs every package, builds a project from the template, then publishes to nuget.org.
+The `CI/CD` workflow runs automatically only when a pull request is merged into `main`, never on pull requests or other branches. That run builds, runs the test suites, packs every package and builds a project from the template. **A merge never publishes.**
 
-To release, bump `<Version>` in `Directory.Build.props` and the template's `FunctionalKitVersion` default in `templates/FunctionalKit.Templates/content/FunctionalKitApi/.template.config/template.json` (the build fails if they differ). A merge without a version bump publishes nothing.
+To release to nuget.org:
+
+1. Bump `<Version>` in `Directory.Build.props` and the template's `FunctionalKitVersion` default in `templates/FunctionalKit.Templates/content/FunctionalKitApi/.template.config/template.json` (the build fails if they differ), and merge.
+2. On GitHub open **Actions → CI/CD → Run workflow**, pick branch `main` and run it. The run builds and tests again, pushes every package to nuget.org, then creates the git tag and the GitHub release. If the version already has a tag, it publishes nothing.
 
 Publishing uses NuGet Trusted Publishing, so no API key is stored: it needs a Trusted Publishing policy on nuget.org for this repository and workflow `ci-cd.yml`, and the repository variable `NUGET_USER` set to the nuget.org user name.

@@ -1,22 +1,26 @@
-# Build, test and publish FunctionalKit.
+# Build, test and (on demand) publish FunctionalKit.
 #
-# Runs ONLY when commits land on main, that is when a pull request is merged into main.
-# Pull requests and other branches never start it.
+# Build and test run automatically ONLY when commits land on main, that is when a pull request is
+# merged into main. Pull requests and other branches never start it. A merge never publishes.
 #
-# Publishing: every package (FunctionalKit.Templates included) is pushed to nuget.org with
-# --skip-duplicate. Nothing new is published unless <Version> in Directory.Build.props was bumped:
-# when the version already has a git tag, the publish steps are skipped. For a new version, a tag
-# and a GitHub release are created after the push.
+# Publishing is manual: GitHub > Actions > CI/CD > "Run workflow" (branch main). That run builds and
+# tests again, then pushes every package (FunctionalKit.Templates included) to nuget.org with
+# --skip-duplicate. Bump <Version> in Directory.Build.props first: when the version already has a git
+# tag, the publish steps are skipped. For a new version, a tag and a GitHub release are created after
+# the push.
 # Authentication uses NuGet Trusted Publishing (OIDC): no long-lived API key is stored. GitHub issues a
 # token to this run, NuGet/login exchanges it for a key that is valid for about an hour.
 # Needs: a Trusted Publishing policy on nuget.org for repository lqviet45/FunctionalKit and workflow
-# file ci-cd.yml, and the repository variable NUGET_USER set to the nuget.org user name (not e-mail).
+# file ci-cd.yml (keep this file name), and the repository variable NUGET_USER set to the nuget.org
+# user name (not e-mail).
 
 name: CI/CD
 
 on:
   push:
     branches: [ main ]
+  # Manual trigger: the only way to publish to nuget.org.
+  workflow_dispatch:
 
 concurrency:
   group: ci-cd-main
@@ -51,21 +55,27 @@ jobs:
       - name: Unit tests
         run: dotnet test tests/FunctionalKit.Tests --configuration Release --no-build
 
-      # Starts real Redis and RabbitMQ servers with Testcontainers (Docker is preinstalled on the runner).
-      - name: Integration tests (Redis, RabbitMQ)
+      - name: Analyzer tests
+        run: dotnet test tests/FunctionalKit.Analyzers.Tests --configuration Release --no-build
+
+      # Starts real Redis, RabbitMQ, MongoDB and Kafka servers with Testcontainers (Docker is preinstalled on the runner).
+      - name: Integration tests (Redis, RabbitMQ, MongoDB, Kafka)
         run: dotnet test tests/FunctionalKit.IntegrationTests --configuration Release --no-build
+
+      # SQLite tests, then Postgres + RabbitMQ with Testcontainers.
+      - name: Outbox tests
+        run: dotnet test tests/FunctionalKit.Outbox.Tests --configuration Release --no-build
 
       - name: Pack
         run: dotnet pack FunctionalKit.sln --configuration Release --no-build --output ./packages
 
-      # Creates a project from the packed template and builds it against the packages just packed,
-      # so a broken template never reaches nuget.org.
+      # Creates projects from the packed template (with the Aspire AppHost, the default, and with
+      # --aspire false) and builds them against the packages just packed, so a broken template never
+      # reaches nuget.org.
       - name: Template smoke test
         run: |
           dotnet new install ./packages/FunctionalKit.Templates.*.nupkg
           mkdir -p "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke"
-          dotnet new functionalkit-api -n Smoke.Api
-          cd Smoke.Api
           cat > nuget.config <<XML
           <configuration>
             <packageSources>
@@ -75,7 +85,10 @@ jobs:
             </packageSources>
           </configuration>
           XML
-          dotnet build --configuration Release
+          dotnet new functionalkit-api -n Smoke.Api
+          dotnet build Smoke.Api/Smoke.Api.sln --configuration Release
+          dotnet new functionalkit-api -n Smoke.Compose --aspire false
+          dotnet build Smoke.Compose/Smoke.Compose.sln --configuration Release
 
       - uses: actions/upload-artifact@v4
         with:
@@ -86,6 +99,8 @@ jobs:
   publish:
     name: Publish to NuGet
     needs: build-test
+    # Only a manual run on main publishes; merges only build and test.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

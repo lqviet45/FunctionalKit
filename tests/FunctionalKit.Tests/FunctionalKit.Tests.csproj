@@ -21,6 +21,9 @@
     <ProjectReference Include="..\..\src\FunctionalKit.EntityFrameworkCore\FunctionalKit.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\src\FunctionalKit.AspNetCore\FunctionalKit.AspNetCore.csproj" />
     <ProjectReference Include="..\..\src\FunctionalKit.Hosting\FunctionalKit.Hosting.csproj" />
+    <ProjectReference Include="..\..\src\FunctionalKit.MongoDB\FunctionalKit.MongoDB.csproj" />
+    <ProjectReference Include="..\..\src\FunctionalKit.Queue.Kafka\FunctionalKit.Queue.Kafka.csproj" />
+    <ProjectReference Include="..\..\src\FunctionalKit.Authentication\FunctionalKit.Authentication.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,9 @@
+<Project>
+  <!--
+    Lets the FunctionalKit analyzer (FK004) check the FunctionalKit section of appsettings*.json at build time.
+    Turn it off with <FunctionalKitAnalyzeAppSettings>false</FunctionalKitAnalyzeAppSettings> in the project.
+  -->
+  <ItemGroup Condition="'$(FunctionalKitAnalyzeAppSettings)' != 'false'">
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/appsettings*.json" Exclude="@(AdditionalFiles)" />
+  </ItemGroup>
+</Project>

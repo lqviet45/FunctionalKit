@@ -12,6 +12,7 @@ dotnet new functionalkit-api -n MyShop.Api
 | `-n`, `--name` | folder name | Project and namespace name |
 | `--HttpPort` | `5080` | Port used by `dotnet run` |
 | `--FunctionalKitVersion` | the template's own version | Version of the FunctionalKit packages referenced |
+| `--aspire` | `true` | Add an Aspire AppHost that starts Postgres, Redis, RabbitMQ and the API with F5. With `false`, a `docker-compose.yml` starts the infrastructure instead |
 
 To update the template later: `dotnet new install FunctionalKit.Templates` again (or `dotnet new update`).
 
@@ -19,12 +20,13 @@ To update the template later: `dotnet new install FunctionalKit.Templates` again
 
 | File | Contents |
 |---|---|
-| `Program.cs` | `AddFunctionalKit()`, `AddFunctionalKitAspNetCore()`, an EF Core `DbContext` on Postgres, `UseFunctionalKit()`, the endpoints |
+| `MyShop.Api.sln` | The API and its AppHost; the AppHost is the startup project |
+| `MyShop.Api.AppHost/AppHost.cs` | Aspire AppHost: Postgres, Redis and RabbitMQ named after FunctionalKit's conventions (`Default`, `redis`, `rabbitmq`), so the API needs no connection strings. Not created with `--aspire false` |
+| `MyShop.Api/Program.cs` | `AddFunctionalKit()`, `AddFunctionalKitAspNetCore()`, an EF Core `DbContext` on Postgres, `UseFunctionalKit()`, the endpoints |
 | `Todos/` | An entity, a cached query (`ICacheable`), a validated command (`IValidatable`), a queue message and its consumer |
-| `appsettings.Development.json` | Three connection strings (`Default`, `Redis`, `RabbitMQ`) and `OTEL_EXPORTER_OTLP_ENDPOINT`. This is the only configuration. |
-| `docker-compose.yml` | Postgres 17, Redis 7, RabbitMQ 4 with its management UI, and the Aspire dashboard for telemetry |
+| `docker-compose.yml` and `appsettings.Development.json` | With `--aspire false` only: Postgres 17, Redis 7, RabbitMQ 4 with its management UI, the Aspire dashboard for telemetry, and the three connection strings |
 
-Local addresses after `docker compose up -d`:
+With the AppHost, the Aspire dashboard's URL is printed at startup. Local addresses after `docker compose up -d` (`--aspire false`):
 
 | Service | Address |
 |---|---|

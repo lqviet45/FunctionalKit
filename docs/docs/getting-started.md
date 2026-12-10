@@ -8,9 +8,10 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and, for the t
 dotnet new install FunctionalKit.Templates
 dotnet new functionalkit-api -n MyShop.Api
 cd MyShop.Api
-docker compose up -d   # Postgres, Redis, RabbitMQ and a telemetry dashboard
-dotnet run             # http://localhost:5080
+dotnet run --project MyShop.Api.AppHost   # or open MyShop.Api.sln and press F5
 ```
+
+The [Aspire](https://aspire.dev) AppHost starts Postgres, Redis and RabbitMQ in containers, then the API on http://localhost:5080, then the Aspire dashboard (its URL, with a login token, is printed at startup). With `--aspire false` you get a `docker-compose.yml` instead: run `docker compose up -d`, then `dotnet run --project MyShop.Api`.
 
 Try it:
 
@@ -20,13 +21,13 @@ curl http://localhost:5080/todos/1        # cached for a minute, in memory and R
 curl http://localhost:5080/health/ready   # Postgres, Redis and RabbitMQ checks
 ```
 
-Open http://localhost:18888 to see the traces, metrics and logs of those requests. The startup log shows what was wired:
+Open the Aspire dashboard to see the traces, metrics and logs of those requests. The startup log shows what was wired:
 
 ```text
 FunctionalKit ready: cache=memory + redis, queue=rabbitmq, health checks=redis, rabbitmq, telemetry=otlp http://localhost:4317, scanned=MyShop.Api
 ```
 
-The project's only configuration is three connection strings in `appsettings.Development.json`. [The project template](template.md) describes what is in it.
+The AppHost passes three connection strings (`Default`, `redis`, `rabbitmq`) to the API; that is the only configuration. [The project template](template.md) describes what is in it.
 
 ## Option 2: add it to an existing project
 

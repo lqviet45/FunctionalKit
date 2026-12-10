@@ -15,7 +15,7 @@ _layout: landing
 ```bash
 dotnet new install FunctionalKit.Templates
 dotnet new functionalkit-api -n MyShop.Api
-cd MyShop.Api && docker compose up -d && dotnet run
+cd MyShop.Api && dotnet run --project MyShop.Api.AppHost   # Aspire starts Postgres, Redis and RabbitMQ
 ```
 
 ```csharp

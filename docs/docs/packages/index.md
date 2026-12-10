@@ -12,7 +12,11 @@ FunctionalKit is split into small packages so that a project only depends on wha
 | [`FunctionalKit.Queue`](queue.md) | `IMessageBus` and `IMessageConsumer<T>` with an in-process queue | Hosting abstractions |
 | [`FunctionalKit.Queue.RabbitMQ`](queue.md#rabbitmq) | RabbitMQ transport for the same `IMessageBus` | Queue, RabbitMQ.Client |
 | [`FunctionalKit.Hosting`](hosting.md) | Zero-config `builder.AddFunctionalKit()` that wires the above by convention | Messaging, Redis, Queue, RabbitMQ, OpenTelemetry |
-| [`FunctionalKit.Templates`](../template.md) | `dotnet new functionalkit-api` | template package |
+| `FunctionalKit.MongoDB` | Zero-config MongoDB: `IMongoClient` + `IMongoDatabase` from `ConnectionStrings:MongoDB`, health check, tracing | Hosting, MongoDB.Driver |
+| `FunctionalKit.Queue.Kafka` | Kafka transport for `IMessageBus` from `ConnectionStrings:Kafka`, dead-letter topics, health check | Hosting, Confluent.Kafka |
+| `FunctionalKit.Authentication` | Zero-config JWT bearer auth from an authority or a signing key, plus a token issuer | Hosting, JwtBearer |
+| [`FunctionalKit.Outbox`](../../guides/OUTBOX.md) | Transactional outbox + inbox for `IMessageBus` with EF Core | Hosting, EF Core |
+| [`FunctionalKit.Templates`](../template.md) | `dotnet new functionalkit-api` with an Aspire AppHost | template package |
 
 ## Which ones to install
 

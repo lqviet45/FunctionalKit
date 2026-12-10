@@ -22,11 +22,25 @@ Functional types and a **zero-config** application setup for .NET 10.
 dotnet new install FunctionalKit.Templates
 dotnet new functionalkit-api -n MyShop.Api
 cd MyShop.Api
-docker compose up -d   # Postgres, Redis, RabbitMQ, telemetry dashboard
-dotnet run             # http://localhost:5080
+dotnet run --project MyShop.Api.AppHost   # or open MyShop.Api.sln and press F5
 ```
 
-The generated API has an EF Core `DbContext` on Postgres, a cached query, a validated command and a queue consumer. Its only configuration is three connection strings.
+With Docker running, the [Aspire](https://aspire.dev) AppHost starts Postgres, Redis and RabbitMQ, then the API on http://localhost:5080, then the Aspire dashboard with every resource's logs, traces and metrics. There is no docker-compose file and no connection string to write: the AppHost's resources are named after FunctionalKit's conventions (`Default`, `redis`, `rabbitmq`), so `AddFunctionalKit()` finds them.
+
+The generated API has an EF Core `DbContext` on Postgres, a cached query, a validated command and a queue consumer. Options: `--HttpPort 5090`, `--FunctionalKitVersion 10.4.0`, `--aspire false` (no AppHost; a docker-compose.yml and connection strings in `appsettings.Development.json` instead).
+
+Already have an Aspire AppHost? Reference your FunctionalKit API with names that match the conventions and it needs no other configuration:
+
+```csharp
+var db = builder.AddPostgres("postgres").AddDatabase("database");
+var redis = builder.AddRedis("redis");
+var rabbitmq = builder.AddRabbitMQ("rabbitmq");
+
+builder.AddDotnetProject("api", "../MyShop.Api/MyShop.Api.csproj")
+    .WithReference(db, connectionName: "Default").WaitFor(db)
+    .WithReference(redis).WaitFor(redis)
+    .WithReference(rabbitmq).WaitFor(rabbitmq);
+```
 
 ## Add it to an existing project
 
@@ -60,7 +74,10 @@ Handlers, behaviors and queue consumers are found in your project automatically.
 |---|---|---|
 | Logging, validation, slow-query warnings | on | `FunctionalKit:Behaviors` |
 | Query cache (`ICacheable`) | in memory | `ConnectionStrings:Redis` is set: memory + Redis |
-| Queue (`IMessageBus`) | in-process | `ConnectionStrings:RabbitMQ` is set: RabbitMQ |
+| Queue (`IMessageBus`) | in-process | `ConnectionStrings:RabbitMQ` is set: RabbitMQ. With `FunctionalKit.Queue.Kafka` installed, `ConnectionStrings:Kafka`: Kafka |
+| MongoDB | none | `FunctionalKit.MongoDB` is installed and `ConnectionStrings:MongoDB` is set: inject `IMongoDatabase` |
+| JWT authentication | none | `FunctionalKit.Authentication` is installed and `FunctionalKit:Jwt:Authority` + `Audience` (or `SigningKey`) are set |
+| Transactional outbox + inbox | none | `FunctionalKit.Outbox` is installed: messages sent through `IMessageBus` commit with your EF Core data |
 | Database | none | `builder.AddFunctionalKitDbContext<AppDb>((o, cs) => o.UseNpgsql(cs))` reads `ConnectionStrings:Default` |
 | Health checks | one per database, Redis and RabbitMQ in use | `FunctionalKit:HealthChecks` |
 | OpenTelemetry | collected | `OTEL_EXPORTER_OTLP_ENDPOINT` is set: exported over OTLP |
@@ -78,16 +95,22 @@ FunctionalKit ready: cache=memory + redis, queue=rabbitmq, health checks=redis, 
 | Redis | `Redis`, `Cache` | in-memory cache |
 | RabbitMQ | `RabbitMQ`, `Queue`, `MessageBroker` | in-process queue |
 | Database (EF Core) | `{ContextName}`, `{ContextName}` without `DbContext`, `Default`, `DefaultConnection`, `Database` | startup error naming the keys it tried |
+| MongoDB (`FunctionalKit.MongoDB`) | `MongoDB`, `Mongo` | not registered |
+| Kafka (`FunctionalKit.Queue.Kafka`) | `Kafka` | in-process or RabbitMQ queue |
 
 ```json
 {
   "ConnectionStrings": {
     "Default": "Host=localhost;Database=app;Username=postgres;Password=postgres",
     "Redis": "localhost:6379",
-    "RabbitMQ": "amqp://guest:guest@localhost:5672"
+    "RabbitMQ": "amqp://guest:guest@localhost:5672",
+    "MongoDB": "mongodb://localhost:27017/app",
+    "Kafka": "localhost:9092"
   }
 }
 ```
+
+MongoDB and Kafka need their package installed. There is no extra call to make: `AddFunctionalKit()` finds installed packages on its own, and if a connection string is set but its package is missing, the startup log says which package to add.
 
 Redis also accepts `redis://` and `rediss://` URLs. Environment variables work the same way (`ConnectionStrings__Redis=...`). Details: [Connection strings](https://lqviet45.github.io/FunctionalKit/docs/connection-strings.html).
 
@@ -130,6 +153,19 @@ FunctionalKit found 2 configuration problems:
    or as an environment variable: ConnectionStrings__RabbitMQ=amqp://guest:guest@localhost:5672
 ```
 
+## Analyzers catch mistakes while you type
+
+The `FunctionalKit` package ships Roslyn analyzers, so the IDE underlines misuse and `dotnet build` warns about it, with nothing to install:
+
+| Rule | Catches |
+|------|---------|
+| FK001 | A `Result`, `Optional`, `Validation` or `Either` return value that is ignored (quick fix: `_ = ...`) |
+| FK002 | `.Value` read without checking `IsSuccess`, `HasValue` or `IsValid` first |
+| FK003 | `.Result`, `.Wait()` or `.GetAwaiter().GetResult()` on a `Task<Result<T>>` (quick fix: `await`) |
+| FK004 | A typo in the `FunctionalKit` section of `appsettings*.json`, reported at build time on the line of the key |
+
+Details: [Analyzers](https://lqviet45.github.io/FunctionalKit/guides/analyzers.html).
+
 ## Packages
 
 | Package | What it gives you |
@@ -142,9 +178,13 @@ FunctionalKit found 2 configuration problems:
 | `FunctionalKit.Queue` | `IMessageBus` and `IMessageConsumer<T>` with an in-process queue |
 | `FunctionalKit.Queue.RabbitMQ` | RabbitMQ transport for the same `IMessageBus` |
 | `FunctionalKit.Hosting` | Zero-config `builder.AddFunctionalKit()` |
-| `FunctionalKit.Templates` | `dotnet new functionalkit-api` |
+| `FunctionalKit.MongoDB` | Zero-config MongoDB: `IMongoClient` + `IMongoDatabase` from `ConnectionStrings:MongoDB`, health check, tracing |
+| `FunctionalKit.Queue.Kafka` | Kafka transport for `IMessageBus` from `ConnectionStrings:Kafka`, dead-letter topics, health check |
+| `FunctionalKit.Authentication` | Zero-config JWT bearer auth from an authority or a signing key, plus a token issuer |
+| `FunctionalKit.Outbox` | Transactional outbox + inbox for `IMessageBus` with EF Core ([guide](https://lqviet45.github.io/FunctionalKit/guides/OUTBOX.html)) |
+| `FunctionalKit.Templates` | `dotnet new functionalkit-api` with an Aspire AppHost |
 
-All packages share one version (currently **10.1.1**).
+All packages share one version (currently **10.4.0**).
 
 ## The functional core in 10 lines
 
@@ -180,11 +220,13 @@ The pages are Markdown in [`docs/`](https://github.com/lqviet45/FunctionalKit/tr
 
 ```bash
 dotnet test tests/FunctionalKit.Tests              # unit tests
-dotnet test tests/FunctionalKit.IntegrationTests   # Redis and RabbitMQ through Testcontainers (needs Docker)
+dotnet test tests/FunctionalKit.Analyzers.Tests    # analyzer tests
+dotnet test tests/FunctionalKit.IntegrationTests   # Redis, RabbitMQ, MongoDB and Kafka through Testcontainers (needs Docker)
+dotnet test tests/FunctionalKit.Outbox.Tests       # outbox: SQLite, then Postgres + RabbitMQ through Testcontainers
 docfx docs/docfx.json --serve                      # this documentation at http://localhost:8080
 ```
 
-CI/CD runs only when a pull request is merged into `main`. Releases are published to NuGet when `<Version>` in `Directory.Build.props` is bumped. See [Contributing and releases](https://lqviet45.github.io/FunctionalKit/docs/contributing.html).
+CI/CD runs only when a pull request is merged into `main`, and a merge never publishes. To release, bump `<Version>` in `Directory.Build.props` (and the template's `FunctionalKitVersion`), merge, then run **Actions → CI/CD → Run workflow** on `main`. See [Contributing and releases](https://lqviet45.github.io/FunctionalKit/docs/contributing.html).
 
 ## License
 

@@ -4,3 +4,7 @@
   href: cqrs.md
 - name: Pipeline behaviors
   href: pipeline-behaviors.md
+- name: Transactional outbox and inbox
+  href: OUTBOX.md
+- name: Analyzers (FK001-FK004)
+  href: analyzers.md

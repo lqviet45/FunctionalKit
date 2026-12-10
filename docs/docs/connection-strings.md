@@ -9,6 +9,10 @@ FunctionalKit finds infrastructure by connection string name. For each service, 
 | **Redis** (shared cache) | `Redis`, `Cache` | `FunctionalKit.Redis` (included in Hosting) | in-memory cache only |
 | **RabbitMQ** (queue) | `RabbitMQ`, `Queue`, `MessageBroker` | `FunctionalKit.Queue.RabbitMQ` (included in Hosting) | in-process queue |
 | **Database** (EF Core) | the name you pass, `{ContextName}`, `{ContextName}` without `DbContext`/`Context`, `Default`, `DefaultConnection`, `Database` | `FunctionalKit.EntityFrameworkCore` | startup error listing the names tried |
+| **MongoDB** | `MongoDB`, `Mongo` | `FunctionalKit.MongoDB` (install it; no code needed) | not registered |
+| **Kafka** (queue) | `Kafka` | `FunctionalKit.Queue.Kafka` (install it; no code needed) | in-process or RabbitMQ queue |
+
+MongoDB and Kafka are found once their package is installed: `AddFunctionalKit()` discovers installed FunctionalKit packages on its own. If a connection string is set but its package is missing, the startup log names the package to add.
 
 For a context called `OrdersDbContext`, the database names tried are `OrdersDbContext`, `Orders`, `Default`, `DefaultConnection`, `Database`. So several contexts can each have their own connection string, and a single-database app can just use `Default`.
 
@@ -32,6 +36,18 @@ URLs, the form most hosting providers hand out, are converted to the StackExchan
 ### RabbitMQ
 
 An AMQP URI: `amqp://user:password@host:5672/vhost`, or `amqps://` for TLS. For example `amqp://guest:guest@localhost:5672`. A bare `host:port` is rejected at startup with the corrected form.
+
+### MongoDB
+
+A MongoDB URI: `mongodb://host:27017/database` or `mongodb+srv://user:password@cluster.example.net/database`. The database is taken from the URL, else from `FunctionalKit:MongoDB:DatabaseName`, else the application name. Settings: `FunctionalKit:MongoDB:{Enabled, DatabaseName, Required}`. Health check: `mongodb` (tagged `ready`).
+
+### Kafka
+
+A broker list: `host:9092` or `host1:9092,host2:9092`, optionally followed by librdkafka settings as `;key=value` pairs, for example `broker:9093;security.protocol=SASL_SSL;sasl.mechanism=PLAIN`. Settings: `FunctionalKit:Kafka:{Enabled, Required, GroupId, CreateTopics, DeadLetterTopics}`. Health check: `kafka` (tagged `ready`).
+
+### JWT authentication
+
+Not a connection string: `FunctionalKit.Authentication` turns on when `FunctionalKit:Jwt` (or the common `Jwt:Key` / `Jwt:Issuer` / `Jwt:Audience`, or `Authentication:Schemes:Bearer` from `dotnet user-jwts`) is set. Settings: `FunctionalKit:Jwt:{Enabled, Required, Authority, Audience, Issuer, SigningKey, RequireHttpsMetadata, RequireAuthenticatedUser, TokenLifetime, ClockSkew}`.
 
 ### Database
 
