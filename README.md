@@ -32,6 +32,7 @@ A **functional programming toolkit** for .NET 10, split into small NuGet package
 | `FunctionalKit.MongoDB` | Zero-config MongoDB: `IMongoClient` + `IMongoDatabase` from `ConnectionStrings:MongoDB`, health check, tracing | Hosting, MongoDB.Driver |
 | `FunctionalKit.Queue.Kafka` | Kafka transport for `IMessageBus` from `ConnectionStrings:Kafka`, dead-letter topics, health check | Hosting, Confluent.Kafka |
 | `FunctionalKit.Authentication` | Zero-config JWT bearer auth from an authority or a signing key, plus a token issuer | Hosting, JwtBearer |
+| `FunctionalKit.Integrations` | One adapter standard for third parties (payment, SMS, email, any API): `IIntegration<TRequest, TResponse>` returning `Result`, base classes to inherit, ready-made HTTP integrations from config; retries, timeout, circuit breaker, auth, OTel built in | Hosting, Microsoft.Extensions.Http, Polly.Core |
 | `FunctionalKit.Templates` | `dotnet new functionalkit-api`: a ready-to-run API with Postgres, Redis, RabbitMQ and docker-compose | template package |
 
 Every package shares one version number (currently **10.2.0**, for .NET 10).
@@ -84,6 +85,7 @@ That is the whole setup. Handlers, notification handlers, custom behaviors and q
 | Queue (`IMessageBus`) | in-process | add `ConnectionStrings:RabbitMQ` → RabbitMQ, or install `FunctionalKit.Queue.Kafka` and add `ConnectionStrings:Kafka` → Kafka |
 | MongoDB | - | install `FunctionalKit.MongoDB`, add `ConnectionStrings:MongoDB` → inject `IMongoDatabase` |
 | JWT authentication | - | install `FunctionalKit.Authentication`, set `FunctionalKit:Jwt:Authority` + `Audience` (or `SigningKey`) |
+| Third-party APIs | - | install `FunctionalKit.Integrations`, add `FunctionalKit:Integrations:{Name}:BaseUrl` → inject `[FromKeyedServices("{Name}")] IHttpIntegration`, or inherit `HttpIntegration<TReq, TRes>` |
 | Retry, circuit breaker | off | `FunctionalKit:Behaviors:EnableRetry = true` |
 | Database | - | `builder.AddFunctionalKitDbContext<AppDb>((o, cs) => o.UseNpgsql(cs))` reads `ConnectionStrings:Default` |
 | Health checks | on: one per database, Redis and RabbitMQ in use | served by `app.UseFunctionalKit()` at `/health`, `/health/ready`, `/health/live` |
@@ -231,6 +233,85 @@ environment variable), `Issuer` and `Audience`, then inject `JwtTokenIssuer` in 
 Kafka connection strings can carry client settings after semicolons, for example Confluent Cloud:
 `broker:9092;security.protocol=SASL_SSL;sasl.mechanism=PLAIN;sasl.username=KEY;sasl.password=SECRET`.
 Set both Kafka and RabbitMQ and startup asks you to pick one.
+
+### Third-party integrations (FunctionalKit.Integrations)
+
+One standard for every adapter to an outside service: `IIntegration<TRequest, TResponse>.CallAsync` returns
+`Result<TResponse, IntegrationError>` and never throws for a failed call (cancelling still throws).
+`IntegrationError.Kind` is one of `Validation`, `Unauthorized`, `NotFound`, `Conflict`, `RateLimited`, `Timeout`,
+`Unavailable`, `Rejected` or `Unexpected`, with `StatusCode`, the provider's `Code`, `RetryAfter` and `IsTransient`.
+Install the package and `AddFunctionalKit()` registers every integration class in the app and every entry of
+`FunctionalKit:Integrations`. There are two ways to use it.
+
+**1. Inherit and override.** The class name (without `Integration`, `Adapter` or `Client`) or `[Integration("Name")]`
+picks its settings in `FunctionalKit:Integrations:{Name}`:
+
+```csharp
+[Integration("Momo", BaseUrl = "https://payment.momo.vn")]   // BaseUrl here is a default; config wins
+public sealed class MomoPayment : HttpIntegration<CreatePayment, PaymentResult>
+{
+    protected override HttpRequestMessage BuildRequest(CreatePayment r)
+    {
+        var request = Post("v2/gateway/api/create", r);            // JSON body, path relative to BaseUrl
+        request.Headers.Add("Idempotency-Key", r.OrderId);         // makes the POST safe to retry
+        return request;
+    }
+
+    // Optional hooks to override:
+    //   PrepareRequestAsync(message, request, ct)  sign the request (runs before the configured auth)
+    //   ReadResponseAsync(response, request, ct)   providers that answer 200 with an error code in the body
+    //   MapErrorAsync(response, ct)                read the provider's error format into IntegrationError
+    //   CanRetry(request), OperationName(request), JsonOptions
+}
+
+// Inject the class itself or the contract:
+public class Checkout(IIntegration<CreatePayment, PaymentResult> payments) { ... }
+```
+
+For a provider you call through its SDK, inherit `IntegrationBase<TRequest, TResponse>`, override `ExecuteAsync`
+and, if needed, `MapException` to turn the SDK's exceptions into errors. Retries, timeout, circuit breaker,
+logs and telemetry are the same.
+
+**2. Use the ready-made HTTP integration.** Settings only, no class:
+
+```json
+"FunctionalKit": {
+  "Integrations": {
+    "Weather": {
+      "BaseUrl": "https://api.weather.example/v1",
+      "Timeout": "00:00:10",
+      "Retry": { "MaxRetries": 2, "Delay": "00:00:00.200" },
+      "Auth": { "Type": "ApiKey", "Name": "X-Api-Key", "Value": "from user-secrets" },
+      "Headers": { "X-Partner": "shop" }
+    }
+  }
+}
+```
+
+```csharp
+public class Forecasts([FromKeyedServices("Weather")] IHttpIntegration weather)
+{
+    public Task<Result<Forecast, IntegrationError>> Today(string city) => weather.GetAsync<Forecast>($"forecast?city={city}");
+}
+```
+
+Every integration, either way:
+
+- **Auth** (`Auth:Type`): `ApiKey` (header, or `"In": "Query"`), `Bearer`, `Basic`, `OAuth2` client credentials
+  (`TokenUrl`, `ClientId`, `ClientSecret`, `Scope`; the token is cached until it expires).
+- **Retries** of transient failures (timeouts, 429 with `Retry-After`, 5xx, connection errors) with exponential
+  backoff. POST and PATCH are only retried with an `Idempotency-Key` header or `Retry:RetryUnsafeMethods = true`,
+  so a payment is never sent twice by accident. Non-HTTP integrations can override `CanRetry`.
+- **Timeout** per attempt (default 30 s) and a **circuit breaker** (`CircuitBreaker:*`, on by default).
+- **Logs** under `FunctionalKit.Integrations.{Name}`, a trace span per call and metrics
+  `functionalkit.integration.calls` / `functionalkit.integration.duration` (source and meter
+  `FunctionalKit.Integrations`, collected by `AddFunctionalKit()`'s OpenTelemetry).
+- **Startup errors with fixes**: a missing `BaseUrl`, missing credentials, typos in the section or an entry that
+  matches no class all stop the app with the setting to add.
+
+Without `AddFunctionalKit()`: `services.AddIntegration<MomoPayment>()`, `services.AddHttpIntegration("Weather")` or
+`services.AddFunctionalKitIntegrations(configuration)`. To change an integration's `HttpClient` (for example a
+test handler), use `services.AddHttpClient(IntegrationNames.HttpClientFor("Momo"))`.
 
 ### Using only some packages
 

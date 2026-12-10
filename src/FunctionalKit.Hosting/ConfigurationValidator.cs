@@ -33,6 +33,28 @@ internal static class ConfigurationValidator
     private static void CheckSection(IConfigurationSection section, Type type, List<string> problems,
         IReadOnlyDictionary<string, Type>? extraSections = null)
     {
+        if (DictionaryValueType(type) is { } valueType)
+        {
+            // Any key is allowed (for example integration names); each value is checked against its type.
+            foreach (var entry in section.GetChildren())
+            {
+                var entryHasChildren = entry.GetChildren().Any();
+                if (IsScalar(valueType))
+                {
+                    if (entryHasChildren)
+                        problems.Add($"{entry.Path} must be a single value, not a section.\n" + Fix(entry.Path, valueType));
+                    else if (entry.Value is { } value && !CanConvert(value, valueType))
+                        problems.Add($"{entry.Path} = \"{value}\" is not {Describe(valueType)}.\n" + Fix(entry.Path, valueType));
+                }
+                else if (entryHasChildren)
+                {
+                    CheckSection(entry, valueType, problems);
+                }
+            }
+
+            return;
+        }
+
         var properties = BindableProperties(type);
         foreach (var child in section.GetChildren())
         {
@@ -322,6 +344,16 @@ internal static class ConfigurationValidator
         type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.GetIndexParameters().Length == 0 && (p.SetMethod?.IsPublic == true || !IsScalar(p.PropertyType)))
             .ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+
+    private static Type? DictionaryValueType(Type type)
+    {
+        var dictionary = type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IDictionary<,>)
+            ? type
+            : type.GetInterfaces().FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDictionary<,>));
+        return dictionary is not null && dictionary.GetGenericArguments()[0] == typeof(string)
+            ? dictionary.GetGenericArguments()[1]
+            : null;
+    }
 
     private static bool IsScalar(Type type)
     {
