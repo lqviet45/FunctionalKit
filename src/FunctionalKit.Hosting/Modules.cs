@@ -173,7 +173,8 @@ internal static class ModuleCatalog
     [
         ("FunctionalKit.MongoDB", "MongoDB", ["MongoDB", "Mongo"]),
         ("FunctionalKit.Queue.Kafka", "Kafka", ["Kafka"]),
-        ("FunctionalKit.Authentication", "Jwt", [])
+        ("FunctionalKit.Authentication", "Jwt", []),
+        ("FunctionalKit.Outbox", "Outbox", [])
     ];
 
     private static readonly Lazy<IReadOnlyList<IFunctionalKitModule>> Installed = new(Discover);

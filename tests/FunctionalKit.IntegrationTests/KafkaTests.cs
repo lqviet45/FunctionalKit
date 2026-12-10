@@ -69,7 +69,7 @@ public class KafkaTests(KafkaFixture kafka)
 
         Assert.Equal("kafka", host.Services.GetRequiredService<FunctionalKitSetup>().Queue);
         var bus = host.Services.GetRequiredService<IMessageBus>();
-        Assert.IsType<KafkaMessageBus>(bus);
+        Assert.IsType<KafkaTransport>(host.Services.GetRequiredService<IMessageTransport>());
 
         var sent = new ShipmentCreated(Guid.NewGuid(), "DHL");
         await bus.PublishAsync(sent);

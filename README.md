@@ -31,10 +31,11 @@ A **functional programming toolkit** for .NET 10, split into small NuGet package
 | `FunctionalKit.Hosting` | **Zero-config** `builder.AddFunctionalKit()` that wires all of the above by convention | Messaging, Redis, Queue, RabbitMQ |
 | `FunctionalKit.MongoDB` | Zero-config MongoDB: `IMongoClient` + `IMongoDatabase` from `ConnectionStrings:MongoDB`, health check, tracing | Hosting, MongoDB.Driver |
 | `FunctionalKit.Queue.Kafka` | Kafka transport for `IMessageBus` from `ConnectionStrings:Kafka`, dead-letter topics, health check | Hosting, Confluent.Kafka |
+| `FunctionalKit.Outbox` | Transactional outbox + inbox for `IMessageBus` with EF Core: messages commit with your data, are sent in the background, and consumers skip duplicates | Hosting, EF Core |
 | `FunctionalKit.Authentication` | Zero-config JWT bearer auth from an authority or a signing key, plus a token issuer | Hosting, JwtBearer |
 | `FunctionalKit.Templates` | `dotnet new functionalkit-api`: a ready-to-run API with Postgres, Redis, RabbitMQ and docker-compose | template package |
 
-Every package shares one version number (currently **10.2.0**, for .NET 10).
+Every package shares one version number (currently **10.4.0**, for .NET 10).
 
 ## 🧱 New project in one command
 
@@ -231,6 +232,26 @@ environment variable), `Issuer` and `Audience`, then inject `JwtTokenIssuer` in 
 Kafka connection strings can carry client settings after semicolons, for example Confluent Cloud:
 `broker:9092;security.protocol=SASL_SSL;sasl.mechanism=PLAIN;sasl.username=KEY;sasl.password=SECRET`.
 Set both Kafka and RabbitMQ and startup asks you to pick one.
+
+### Outbox and inbox (optional package)
+
+`dotnet add package FunctionalKit.Outbox`, then run your next EF Core migration. Nothing else changes in your code:
+
+```csharp
+db.Orders.Add(order);
+await bus.PublishAsync(new OrderPlaced(order.Id), ct); // written to fk_outbox_messages, not sent yet
+await db.SaveChangesAsync(ct);                         // order + message commit together, then the message is sent
+```
+
+- The DbContext (the only one registered, or `FunctionalKit:Outbox:DbContext`) gets two tables, `fk_outbox_messages`
+  and `fk_inbox_messages`; `dotnet ef migrations add AddFunctionalKitOutbox` creates them.
+- A background dispatcher sends saved messages through RabbitMQ, Kafka or the in-process queue, retries with backoff,
+  and is safe to run on several instances. Delivery is at-least-once.
+- Consumers skip a message they already handled (by message id), and their changes, the inbox record and any message
+  they publish are saved in one transaction. `[SkipInbox]` turns that off for one consumer.
+- `outbox` health check, `FunctionalKit.Outbox` traces and metrics, old rows deleted after 7 days.
+
+See [doc/OUTBOX.md](doc/OUTBOX.md) for settings and details.
 
 ### Using only some packages
 

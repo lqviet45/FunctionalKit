@@ -132,7 +132,7 @@ public class ModuleTests
         Assert.Equal("kafka", setup.Queue);
         Assert.Equal("localhost:9092, group Shop.Api", setup.Modules["kafka"]);
         Assert.Contains("kafka", setup.HealthChecks);
-        Assert.IsType<KafkaMessageBus>(host.Services.GetRequiredService<IMessageBus>());
+        Assert.IsType<KafkaTransport>(host.Services.GetRequiredService<IMessageTransport>());
     }
 
     [Fact]

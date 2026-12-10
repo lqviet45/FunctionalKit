@@ -59,6 +59,10 @@ jobs:
       - name: Integration tests (Redis, RabbitMQ, MongoDB, Kafka)
         run: dotnet test tests/FunctionalKit.IntegrationTests --configuration Release --no-build
 
+      # SQLite tests, then Postgres + RabbitMQ with Testcontainers.
+      - name: Outbox tests
+        run: dotnet test tests/FunctionalKit.Outbox.Tests --configuration Release --no-build
+
       - name: Pack
         run: dotnet pack FunctionalKit.sln --configuration Release --no-build --output ./packages
 
