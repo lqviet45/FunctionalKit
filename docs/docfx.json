@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "metadata": [
+    {
+      "src": [
+        {
+          "src": "../src",
+          "files": [ "**/*.csproj" ]
+        }
+      ],
+      "dest": "api",
+      "outputFormat": "apiPage",
+      "properties": { "Configuration": "Release" }
+    }
+  ],
+  "build": {
+    "content": [
+      { "files": [ "**/*.{md,yml}" ], "exclude": [ "_site/**", "obj/**" ] }
+    ],
+    "resource": [
+      { "files": [ "images/**" ] }
+    ],
+    "output": "_site",
+    "template": [ "default", "modern", "template" ],
+    "globalMetadata": {
+      "_appName": "FunctionalKit",
+      "_appTitle": "FunctionalKit",
+      "_appLogoPath": "images/logo.svg",
+      "_appFaviconPath": "images/logo.svg",
+      "_appFooter": "FunctionalKit · Apache-2.0 · <a href=\"https://github.com/lqviet45/FunctionalKit\">GitHub</a> · <a href=\"https://www.nuget.org/packages?q=FunctionalKit\">NuGet</a>",
+      "_enableSearch": true,
+      "_disableContribution": false,
+      "_gitContribute": { "repo": "https://github.com/lqviet45/FunctionalKit", "branch": "main" },
+      "pdf": false
+    },
+    "sitemap": { "baseUrl": "https://lqviet45.github.io/FunctionalKit/" }
+  }
+}

@@ -1,0 +1,46 @@
+- name: Introduction
+  href: introduction.md
+- name: Getting started
+  items:
+  - name: From zero to running in 5 minutes
+    href: getting-started.md
+  - name: The project template
+    href: template.md
+- name: Zero-config
+  items:
+  - name: How zero-config works
+    href: zero-config.md
+  - name: Connection strings
+    href: connection-strings.md
+  - name: Overriding defaults
+    href: configuration.md
+  - name: Startup errors
+    href: startup-errors.md
+  - name: Health checks
+    href: health-checks.md
+  - name: OpenTelemetry
+    href: opentelemetry.md
+  - name: Going to production
+    href: production.md
+- name: Packages
+  items:
+  - name: Overview
+    href: packages/index.md
+  - name: FunctionalKit (core)
+    href: packages/core.md
+  - name: FunctionalKit.Messaging
+    href: packages/messaging.md
+  - name: FunctionalKit.EntityFrameworkCore
+    href: packages/entity-framework-core.md
+  - name: FunctionalKit.AspNetCore
+    href: packages/aspnetcore.md
+  - name: FunctionalKit.Redis
+    href: packages/redis.md
+  - name: FunctionalKit.Queue and Queue.RabbitMQ
+    href: packages/queue.md
+  - name: FunctionalKit.Hosting
+    href: packages/hosting.md
+- name: Upgrading from 8.x
+  href: migration.md
+- name: Contributing and releases
+  href: contributing.md
