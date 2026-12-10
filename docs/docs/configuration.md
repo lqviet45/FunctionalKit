@@ -72,6 +72,24 @@ Every source is checked the same way: an unknown key or a bad value stops startu
 | `MaxConcurrency` | `1` | Messages processed at the same time by the in-process queue |
 | `PrefetchCount` | `10` | Messages a RabbitMQ consumer may hold unacknowledged |
 
+### `Cache`
+
+The cache is `HybridCache`: a level in the memory of each app instance (L1) and Redis (L2) once a Redis connection string is set.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Memory:Enabled` | `true` | Keep a copy in memory. `false` reads and writes Redis only, so deleting a key in Redis takes effect on every instance at once. Without Redis the memory level stays on and a warning is logged |
+| `Memory:Expiration` | none (the entry's duration) | Longest time an entry stays in memory, for example `00:00:30`; Redis keeps it for its full duration |
+
+```json
+{
+  "ConnectionStrings": { "Redis": "localhost:6379" },
+  "FunctionalKit": { "Cache": { "Memory": { "Enabled": false } } }
+}
+```
+
+These settings also become HybridCache's default entry options, so they apply when you inject `HybridCache` yourself and call it without your own `HybridCacheEntryOptions`.
+
 ### `HealthChecks`
 
 | Setting | Default | Meaning |

@@ -3,6 +3,7 @@ using FunctionalKit.Core;
 using FunctionalKit.Core.Messaging;
 using FunctionalKit.Hosting;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -116,6 +117,55 @@ public class RedisTests(RedisFixture redis)
 
         await using var connection = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
         Assert.True(await connection.GetDatabase().KeyExistsAsync($"fk-it:{key}"));
+
+        await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData(true, 1)]   // memory on: the copy in memory is still served after the Redis key is gone
+    [InlineData(false, 2)]  // memory off: removing the Redis key takes effect at once
+    public async Task Memory_level_can_be_turned_off_so_redis_is_the_only_copy(bool memory, int expectedLoads)
+    {
+        var loads = new ProductLoads();
+        var id = Random.Shared.Next(1_000_000, int.MaxValue);
+        var settings = Settings;
+        settings["FunctionalKit:Cache:Memory:Enabled"] = memory ? "true" : "false";
+
+        using var host = TestHost.Create(settings, s => s.AddSingleton(loads));
+        await host.StartAsync();
+        Assert.Equal(memory ? "memory + redis" : "redis", host.Services.GetRequiredService<FunctionalKitSetup>().Cache);
+
+        Assert.True((await QueryAsync(host, new ProductQuery(id))).IsSuccess);
+
+        await using var connection = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
+        Assert.True(await connection.GetDatabase().KeyDeleteAsync($"fk-it:product:{id}"));
+
+        Assert.True((await QueryAsync(host, new ProductQuery(id))).IsSuccess);
+        Assert.Equal(expectedLoads, loads.Count);
+
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public async Task Memory_off_also_applies_to_hybrid_cache_used_directly()
+    {
+        var settings = Settings;
+        settings["FunctionalKit:Cache:Memory:Enabled"] = "false";
+        using var host = TestHost.Create(settings);
+        await host.StartAsync();
+
+        var cache = host.Services.GetRequiredService<HybridCache>();
+        var key = $"direct:{Guid.NewGuid():N}";
+        var calls = 0;
+        ValueTask<string> Factory(CancellationToken _) => ValueTask.FromResult($"value {++calls}");
+
+        Assert.Equal("value 1", await cache.GetOrCreateAsync(key, Factory));
+        Assert.Equal("value 1", await cache.GetOrCreateAsync(key, Factory)); // from Redis
+
+        await using var connection = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
+        Assert.True(await connection.GetDatabase().KeyDeleteAsync($"fk-it:{key}"));
+
+        Assert.Equal("value 2", await cache.GetOrCreateAsync(key, Factory));
 
         await host.StopAsync();
     }

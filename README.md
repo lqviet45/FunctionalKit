@@ -73,7 +73,7 @@ Handlers, behaviors and queue consumers are found in your project automatically.
 | Feature | Default | Changes when |
 |---|---|---|
 | Logging, validation, slow-query warnings | on | `FunctionalKit:Behaviors` |
-| Query cache (`ICacheable`) | in memory | `ConnectionStrings:Redis` is set: memory + Redis |
+| Query cache (`ICacheable`, `HybridCache`) | in memory | `ConnectionStrings:Redis` is set: memory + Redis. Add `FunctionalKit:Cache:Memory:Enabled=false` for Redis only |
 | Queue (`IMessageBus`) | in-process | `ConnectionStrings:RabbitMQ` is set: RabbitMQ. With `FunctionalKit.Queue.Kafka` installed, `ConnectionStrings:Kafka`: Kafka |
 | MongoDB | none | `FunctionalKit.MongoDB` is installed and `ConnectionStrings:MongoDB` is set: inject `IMongoDatabase` |
 | JWT authentication | none | `FunctionalKit.Authentication` is installed and `FunctionalKit:Jwt:Authority` + `Audience` (or `SigningKey`) are set |
